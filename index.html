@@ -25,7 +25,7 @@
   .card h2 { font-size: 18px; margin: 0 0 16px; }
   label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
   label .hint { font-weight: 400; color: var(--muted); }
-  input[type=text], input[type=number], textarea, select {
+  input[type=text], input[type=number], input[type=email], textarea, select {
     width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
     background: var(--bg); color: var(--ink); font: inherit; }
   textarea { min-height: 140px; resize: vertical; }
@@ -167,13 +167,25 @@
 </dialog>
 
 <dialog id="payDlg">
-  <h3 style="margin-top:0">Full reports are coming soon</h3>
-  <p class="muted">We're putting the finishing touches on full reports. Meanwhile, start with the free fixes above. They are the ones with the biggest impact.</p>
-  <button class="btn" type="button" id="closePay">Got it</button>
+  <div id="payAsk">
+    <h3 style="margin-top:0">Full reports are almost here</h3>
+    <p class="muted">Leave your email and we'll send you your full report the day it launches, at 50% off.</p>
+    <form id="waitForm">
+      <input type="email" id="email" required placeholder="you@example.com" autocomplete="email" aria-label="Email">
+      <p class="muted" id="waitErr" style="color:var(--bad);display:none;margin:8px 0 0">Something went wrong. Please try again.</p>
+      <div class="actions"><button class="btn" type="submit" id="waitBtn">Notify me</button><button class="btn ghost" type="button" id="closePay">Not now</button></div>
+    </form>
+  </div>
+  <div id="payDone" style="display:none">
+    <h3 style="margin-top:0">You're on the list ✓</h3>
+    <p class="muted">We'll email you when full reports launch. Meanwhile, start with the free fixes above. They have the biggest impact.</p>
+    <button class="btn" type="button" id="closeDone">Got it</button>
+  </div>
 </dialog>
 
 <script>
 const SITE = 'hostscore-app.github.io';
+const FORM_URL = 'https://formspree.io/f/xoewwbgj'; // waitlist emails go to the Formspree dashboard
 const AMENITIES = [
   { id: 'wifi', label: 'Fast Wi-Fi', w: 2, why: 'Wi-Fi is the #1 searched amenity. Listings without it are filtered out.' },
   { id: 'ac', label: 'Air conditioning', w: 2, why: 'Guests filter by AC in summer. Missing it hides you from a large share of searches.' },
@@ -344,6 +356,20 @@ $('form').addEventListener('submit', e => { e.preventDefault(); render(score(rea
 $('again').onclick = () => { $('result').style.display = 'none'; $('form').style.display = 'block'; window.scrollTo({ top: 0 }); };
 $('unlock').onclick = () => $('payDlg').showModal();
 $('closePay').onclick = () => $('payDlg').close();
+$('closeDone').onclick = () => $('payDlg').close();
+$('waitForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('waitErr').style.display = 'none'; $('waitBtn').disabled = true; $('waitBtn').textContent = 'Sending…';
+  try {
+    const r = await fetch(FORM_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ email: $('email').value.trim(), score: last?.total, fixes: last?.fixes.length, _subject: 'HostScore waitlist signup' }),
+    });
+    if (!r.ok) throw new Error(r.status);
+    $('payAsk').style.display = 'none'; $('payDone').style.display = 'block';
+  } catch { $('waitErr').style.display = 'block'; }
+  finally { $('waitBtn').disabled = false; $('waitBtn').textContent = 'Notify me'; }
+});
 
 $('example').onclick = () => {
   $('title').value = 'Cozy apartment in the city';
