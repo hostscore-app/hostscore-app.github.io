@@ -50,6 +50,13 @@
   .btn.sm { padding: 8px 12px; font-size: 13px; border-radius: 10px; }
   .found-actions { display: flex; gap: 18px; margin-top: 8px; flex-wrap: wrap; }
   .found-actions .link { font-size: 14px; }
+  .found.busy { background: var(--brand-soft); }
+  .spin { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; vertical-align: -2px; margin-right: 8px; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .bm-steps { padding-left: 20px; margin: 0 0 12px; display: grid; gap: 12px; font-size: 15px; }
+  .bm-steps small { color: var(--muted); }
+  .bm-btn { display: inline-block; margin: 8px 0 4px; padding: 10px 16px; border-radius: 10px; background: var(--brand); color: var(--brand-ink); font-weight: 700; text-decoration: none; cursor: grab; }
+  .hl { animation: hl 2.4s ease; } @keyframes hl { 0%, 60% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--mid) 45%, transparent); } 100% { box-shadow: var(--shadow); } }
 
   .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px 120px; }
 
@@ -235,7 +242,7 @@
 <body>
 <div class="top"><div class="in">
   <div class="logo"><i aria-hidden="true"></i>HostScore</div>
-  <div class="trust"><span>Free</span><span>No sign-up</span><span>Nothing leaves your browser</span></div>
+  <div class="trust"><span>Free</span><span>No sign-up</span><span>Nothing stored</span></div>
   <button class="btn ghost sm" id="clearTop" type="button" hidden>✕ Clear all</button>
 </div></div>
 
@@ -245,18 +252,18 @@
   <section class="hero">
     <div class="eyebrow">For Airbnb &amp; Booking.com hosts</div>
     <h1>Your listing score, <em>live</em>.</h1>
-    <p class="lead">Paste your listing and watch the score build as you edit. Every fix shows exactly how many points it's worth.</p>
+    <p class="lead">Paste your Airbnb link and get your full score in seconds. Every fix shows exactly how many points it's worth.</p>
 
     <div class="magic">
-      <label class="sr" for="paste">Paste your whole listing page</label>
-      <textarea id="paste" placeholder="✨ Magic paste: open your listing, press ⌘A then ⌘C, and paste it here. We'll fill everything in for you."></textarea>
+      <label class="sr" for="paste">Your Airbnb listing link</label>
+      <textarea id="paste" placeholder="✨ Paste your Airbnb listing link, e.g. airbnb.com/rooms/12345678"></textarea>
       <div class="bar">
-        <small>Copy the whole page, not just the link. Works with Airbnb and Booking.com.</small>
-        <button class="btn" id="analyze" type="button">Fill it in</button>
+        <small>Reads your public listing: title, description, every amenity, photos and reviews. Nothing is stored.</small>
+        <button class="btn" id="analyze" type="button">Score my listing</button>
       </div>
     </div>
     <div class="found" id="found" role="status"></div>
-    <div class="alt"><span>or</span><button class="link" id="manual" type="button">fill it in manually ↓</button><span aria-hidden="true">·</span><button class="link" id="example" type="button">try an example</button><span aria-hidden="true">·</span><button class="link" id="reset" type="button" style="color:var(--muted)">clear everything</button></div>
+    <div class="alt"><span>or</span><button class="link" id="manual" type="button">fill it in manually ↓</button><span aria-hidden="true">·</span><button class="link" id="example" type="button">try an example</button><span aria-hidden="true">·</span><button class="link" id="bmOpen" type="button">⚡ 1-click button</button><span aria-hidden="true">·</span><button class="link" id="reset" type="button" style="color:var(--muted)">clear everything</button></div>
   </section>
 
   <div class="grid">
@@ -376,6 +383,18 @@
   <b id="mScore" class="num">–</b><span class="g" id="mGrade">?</span><span id="mGain" class="num" style="font-size:13px;opacity:.8"></span>
   <button class="btn" id="mGo" type="button">See fixes</button>
 </div>
+
+<dialog id="bmDlg">
+  <h3>The 1-click HostScore button</h3>
+  <p>Score any Airbnb listing straight from its page. Set it up once (10 seconds) on a computer:</p>
+  <ol class="bm-steps">
+    <li><b>Drag this button</b> to your bookmarks bar:<br><a class="bm-btn" id="bmLink" href="#" draggable="true">✨ HostScore</a><br><small>No bookmarks bar? Press <span class="kbd">⌘⇧B</span> (<span class="kbd">Ctrl+Shift+B</span> on Windows) first.</small></li>
+    <li><b>Open your listing</b> on airbnb.com.</li>
+    <li><b>Click ✨ HostScore</b> in your bookmarks bar. Your full score opens in a new tab.</li>
+  </ol>
+  <p style="font-size:13px">It reads the listing page in your own browser and sends nothing anywhere else.</p>
+  <button class="btn block" id="bmClose" type="button">Got it</button>
+</dialog>
 
 <dialog id="shareDlg">
   <h3>Your score card</h3>
@@ -703,20 +722,88 @@ function parseListing(text) {
   if (pol) out.cancel = pol[1].toLowerCase() === 'non-refundable' ? 'strict' : pol[1].toLowerCase();
   return { out, found };
 }
+/* ---------- Import a full listing (link via server, or the 1-click button) ---------- */
+// Self-contained on purpose: it is stringified into the bookmark button, and the server runs the same code.
+function hsExtract(d) {
+  var s = JSON.stringify(d), title = null, desc = '', rating = null, reviews = null, amen = [], gf = false;
+  (function walk(o, k) {
+    if (!o || typeof o !== 'object') return;
+    if (!title && k === 'title' && o.__typename === 'PdpUGCText' && o.content) title = o.content.localizedString || o.content.source;
+    if (Array.isArray(o.items)) {
+      var parts = o.items.map(function (it) { return it && it.html && it.html.htmlText; }).filter(function (t) { return typeof t === 'string' && /\s\S+\s\S+\s/.test(t); });
+      var joined = parts.join('<br /><br />');
+      if (joined.length > desc.length) desc = joined;
+    }
+    if (typeof o.htmlText === 'string' && o.htmlText.length > desc.length) desc = o.htmlText;
+    if (k === 'listingRatingStats' && o.overallRatingStats) { rating = +o.overallRatingStats.ratingAverage || null; reviews = +o.overallRatingStats.ratingCount || 0; }
+    if (typeof o.available === 'boolean' && typeof o.title === 'string' && o.available) amen.push(o.title);
+    if (o.isGuestFavorite === true) gf = true;
+    for (var kk in o) walk(o[kk], kk);
+  })(d, '');
+  var photos = {}, re = /muscache\.com\/im\/pictures\/(?:hosting|miso|prohost-api)\/[^"?\\]+/g, m;
+  while ((m = re.exec(s))) photos[m[0].split('/').pop()] = 1;
+  desc = desc.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  return {
+    v: 1, title: title, desc: desc, rating: rating, reviews: reviews, photos: Object.keys(photos).length,
+    amenities: amen.filter(function (a, i) { return amen.indexOf(a) === i; }),
+    badge: /"isSuperhost":true/.test(s) || gf, fast: s.indexOf('within an hour') > -1,
+  };
+}
+const IMPORT_API = 'https://hostscore-import.shimon-cdc.workers.dev'; // Cloudflare Worker (worker.js)
+
+function busy(msg) { const el = $('found'); el.className = 'found busy'; el.style.display = 'block'; el.innerHTML = `<span class="spin" aria-hidden="true"></span>${msg}`; }
+function warn(html) { const el = $('found'); el.className = 'found warn'; el.style.display = 'block'; el.innerHTML = html; }
+
+function applyImport(r, via) {
+  undoState = snapshot(); resetForm();
+  const out = {};
+  if (r.title) out.title = r.title;
+  if (r.desc) out.desc = r.desc;
+  if (r.rating) out.rating = String(r.rating);
+  if (r.reviews != null) out.reviews = String(r.reviews);
+  if (r.photos) out.photos = Math.min(60, r.photos);
+  const am = (r.amenities || []).join('\n'); let keyAm = 0;
+  AMENITIES.forEach(a => { if (a.re.test(am)) { out['am_' + a.id] = true; keyAm++; } });
+  if (r.badge) out.badge = true;
+  if (r.fast) out.fast = true;
+  apply(out); schedule(); track('import-' + via);
+  const words = (r.desc || '').split(/\s+/).filter(Boolean).length;
+  const bits = [r.title && `“${esc(r.title)}”`, words && `${words}-word description`, r.rating && `★ ${r.rating}`, r.reviews != null && `${r.reviews} reviews`, r.photos && `${r.photos} photos`, `${keyAm} of ${AMENITIES.length} key amenities`].filter(Boolean);
+  const el = $('found'); el.className = 'found'; el.style.display = 'block';
+  el.innerHTML = `<b>Imported your listing:</b> ${bits.join(' · ')}.<br>Two things Airbnb doesn't show publicly: <b style="color:inherit">Instant Book</b> and your <b style="color:inherit">cancellation policy</b>. Set them below for an exact score.`
+    + `<div class="found-actions"><button class="link" type="button" data-do="settings">Set them now →</button><button class="link" type="button" data-do="undo">↶ Undo</button><button class="link" type="button" data-do="clear">✕ Clear everything</button></div>`;
+  $('panel').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+}
+
+async function importFromLink(id) {
+  busy('Reading your listing on Airbnb…');
+  try {
+    if (!IMPORT_API) throw new Error('no server');
+    const res = await fetch(`${IMPORT_API}?id=${id}`, { signal: AbortSignal.timeout(20000) });
+    const r = await res.json();
+    if (!res.ok || !r.title) throw new Error(r.error || res.status);
+    $('paste').value = '';
+    applyImport(r, 'link');
+  } catch {
+    track('import-link-failed');
+    warn(`<b>We couldn't read that listing right now.</b> Two quick alternatives:<div class="found-actions"><button class="link" type="button" data-do="bm">⚡ Use the 1-click button (computer)</button></div>Or open your listing, press <span class="kbd">⌘A</span> then <span class="kbd">⌘C</span>, and paste the page here.`);
+  }
+}
+
 function runMagic() {
   const text = $('paste').value.trim(); if (!text) { $('paste').focus(); return; }
   const el = $('found');
-  // Only a link (no page text): we can't open other sites from here, so explain the copy trick.
+  const ab = text.length < 600 && text.match(/airbnb\.[a-z.]+\/rooms\/(?:plus\/)?(\d{4,25})/i);
+  if (ab) { importFromLink(ab[1]); return; }
+  // A link we can't read (Booking.com, short links…): explain the alternatives.
   if (/^(https?:\/\/|www\.)\S+$/i.test(text) || (text.length < 300 && /^(https?:\/\/|www\.)/i.test(text) && !/\n/.test(text))) {
-    const phone = matchMedia('(pointer: coarse)').matches;
-    el.style.display = 'block'; el.classList.add('warn');
-    el.innerHTML = phone
-      ? `<b>Links can't be read, but the page can.</b> On a phone it's easiest to fill in the fields below (about a minute). On a computer: open your listing, press <span class="kbd">⌘A</span> then <span class="kbd">⌘C</span>, and paste the whole page here.`
-      : `<b>Links can't be read, but the page can.</b> Open your listing${/airbnb|booking/i.test(text) ? ` (<a href="${esc(text.startsWith('www.') ? 'https://' + text : text)}" target="_blank" rel="noopener noreferrer">open it</a>)` : ''}, press <span class="kbd">⌘A</span> then <span class="kbd">⌘C</span> (<span class="kbd">Ctrl</span> on Windows), and paste the whole page here.`;
+    warn(/booking\./i.test(text)
+      ? `<b>Booking.com links can't be read yet.</b> Open your listing, press <span class="kbd">⌘A</span> then <span class="kbd">⌘C</span>, and paste the whole page here. Or fill in the fields below.`
+      : `<b>That doesn't look like an Airbnb listing link.</b> It should look like <b style="color:inherit">airbnb.com/rooms/12345678</b>. In the Airbnb app, tap Share → Copy link.`);
     $('paste').value = ''; track('magic-paste-link');
     return;
   }
-  el.classList.remove('warn');
+  el.className = 'found';
   const { out, found } = parseListing(text);
   undoState = snapshot();            // what the form held before this paste
   if (found.length) { resetForm(); apply(out); }   // a fresh paste replaces old values instead of mixing with them
@@ -734,7 +821,7 @@ function clearAll() {
   resetForm(); $('paste').value = '';
   try { localStorage.removeItem(DRAFT_KEY); } catch {}
   render();
-  const el = $('found'); el.classList.remove('warn'); el.style.display = 'block';
+  const el = $('found'); el.className = 'found'; el.style.display = 'block';
   el.innerHTML = `<b>Everything cleared.</b> Paste a listing or fill in the fields to start again.<div class="found-actions"><button class="link" type="button" data-do="undo">↶ Undo</button></div>`;
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   setTimeout(() => $('paste').focus({ preventScroll: true }), reduced ? 0 : 350);
@@ -747,8 +834,26 @@ function undo() {
 }
 $('found').addEventListener('click', e => {
   const b = e.target.closest('[data-do]'); if (!b) return;
-  if (b.dataset.do === 'undo') undo(); else clearAll();
+  const act = b.dataset.do;
+  if (act === 'undo') undo();
+  else if (act === 'clear') clearAll();
+  else if (act === 'bm') openBm();
+  else if (act === 'settings') { const s = $('sec-settings'); s.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' }); s.classList.remove('hl'); void s.offsetWidth; s.classList.add('hl'); }
 });
+
+/* ---------- 1-click bookmark button ---------- */
+const bmCode = `(function(){var e=document.getElementById('data-deferred-state-0');if(!e||!/airbnb\\./.test(location.hostname)){alert('Open your Airbnb listing page first, then click HostScore.');return;}var r=(${hsExtract.toString()})(JSON.parse(e.textContent));window.open('https://${SITE}/#import='+encodeURIComponent(JSON.stringify(r)),'_blank');})()`;
+$('bmLink').href = 'javascript:' + encodeURIComponent(bmCode);
+$('bmLink').addEventListener('click', e => { e.preventDefault(); $('bmLink').textContent = '↑ Drag me to the bookmarks bar'; setTimeout(() => { $('bmLink').textContent = '✨ HostScore'; }, 2200); });
+function openBm() { $('bmDlg').showModal(); track('bookmark-opened'); }
+$('bmOpen').onclick = openBm;
+$('bmClose').onclick = () => $('bmDlg').close();
+function importFromHash() {
+  if (!location.hash.startsWith('#import=')) return;
+  try { applyImport(JSON.parse(decodeURIComponent(location.hash.slice(8))), 'button'); }
+  catch { warn('<b>We couldn\'t read that listing.</b> Try the button again on your listing page, or paste your Airbnb link above.'); }
+  history.replaceState(null, '', location.pathname + location.search);
+}
 $('analyze').onclick = runMagic;
 $('paste').addEventListener('paste', () => setTimeout(runMagic, 30));
 
@@ -843,6 +948,7 @@ $('closeShare').onclick = () => $('shareDlg').close();
 /* ---------- Boot ---------- */
 loadDraft();
 render();
+importFromHash();
 </script>
 <script data-goatcounter="https://hostscore.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
