@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HostScore</title>
+<meta name="description" content="Score your Airbnb or Booking listing in 60 seconds and get the fixes that bring more bookings.">
+<style>
+  :root {
+    --bg: #f7f5f2; --card: #ffffff; --ink: #1c1b1a; --muted: #6b6762; --line: #e6e1da;
+    --brand: #ff5a5f; --brand-ink: #ffffff; --good: #1f9d6b; --mid: #e0a100; --bad: #d64545;
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141312; --card: #1e1d1b; --ink: #f2efea; --muted: #a39e97; --line: #33302c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px 16px 80px; }
+  header h1 { font-size: clamp(28px, 6vw, 44px); line-height: 1.1; margin: 0 0 8px; letter-spacing: -0.02em; }
+  header p { color: var(--muted); margin: 0 0 24px; font-size: 18px; }
+  .logo { font-weight: 800; color: var(--brand); letter-spacing: -0.02em; margin-bottom: 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; margin-bottom: 16px; }
+  .card h2 { font-size: 18px; margin: 0 0 16px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+  label .hint { font-weight: 400; color: var(--muted); }
+  input[type=text], input[type=number], textarea, select {
+    width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { min-height: 140px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+  .check { display: flex; gap: 8px; align-items: center; font-weight: 400; margin: 0;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .check input { accent-color: var(--brand); width: 18px; height: 18px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; cursor: pointer;
+    background: var(--brand); color: var(--brand-ink); font: 600 17px/1 inherit; font-family: inherit;
+    padding: 16px 24px; border-radius: 12px; width: 100%; }
+  .btn:hover { filter: brightness(0.95); }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .linkbtn { background: none; border: 0; color: var(--brand); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
+  #result { display: none; }
+  .scorehead { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+  .ring { --p: 0; --c: var(--good); width: 150px; height: 150px; border-radius: 50%; flex: none;
+    background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--line) 0);
+    display: grid; place-items: center; }
+  .ring > div { width: 122px; height: 122px; border-radius: 50%; background: var(--card);
+    display: grid; place-items: center; text-align: center; }
+  .ring b { font-size: 44px; line-height: 1; display: block; }
+  .ring small { color: var(--muted); }
+  .verdict h3 { margin: 0 0 4px; font-size: 24px; }
+  .verdict p { margin: 0; color: var(--muted); }
+  .bars { margin-top: 20px; display: grid; gap: 10px; }
+  .bar { display: grid; grid-template-columns: 110px 1fr 52px; gap: 10px; align-items: center; font-size: 14px; }
+  .bar .track { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 99px; }
+  .bar .num { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .fix { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
+  .fix .top { display: flex; justify-content: space-between; gap: 12px; }
+  .fix b { display: block; }
+  .fix p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .tag { flex: none; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 99px; height: fit-content;
+    background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); }
+  .locked { position: relative; }
+  .locked .fix { filter: blur(5px); user-select: none; pointer-events: none; }
+  .paywall { position: absolute; inset: 0; display: grid; justify-items: center; align-items: start; padding-top: 32px; }
+  .paywall .box { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 24px; text-align: center; max-width: 360px; box-shadow: 0 10px 40px rgba(0,0,0,.12); margin: 0 16px; }
+  .paywall h4 { margin: 0 0 6px; font-size: 20px; }
+  .paywall p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink);
+    padding: 24px; max-width: 420px; width: calc(100% - 32px); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  #cardPreview { width: 100%; border-radius: 12px; margin: 12px 0; display: block; }
+  @media (max-width: 520px) { .row, .actions { grid-template-columns: 1fr; } .bar { grid-template-columns: 90px 1fr 44px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">HostScore</div>
+  <header>
+    <h1>How good is your Airbnb listing, really?</h1>
+    <p>Get a free score in 60 seconds and see the fixes that bring more bookings.</p>
+  </header>
+
+  <form id="form">
+    <div class="card">
+      <h2>1. Title &amp; description <button type="button" class="linkbtn" id="example" style="float:right;font-size:14px">Try an example</button></h2>
+      <label for="title">Listing title</label>
+      <input type="text" id="title" maxlength="80" placeholder="e.g. Sea-view loft with balcony, 5 min to the old town">
+      <label for="desc">Description <span class="hint">(paste the full text)</span></label>
+      <textarea id="desc" placeholder="Paste your listing description here"></textarea>
+    </div>
+
+    <div class="card">
+      <h2>2. Photos &amp; reviews</h2>
+      <div class="row">
+        <div><label for="photos">Number of photos</label><input type="number" id="photos" min="0" placeholder="24"></div>
+        <div><label for="rating">Rating <span class="hint">(0 if new)</span></label><input type="number" id="rating" min="0" max="5" step="0.01" placeholder="4.85"></div>
+      </div>
+      <div class="row">
+        <div><label for="reviews">Number of reviews</label><input type="number" id="reviews" min="0" placeholder="57"></div>
+        <div><label for="cancel">Cancellation policy</label>
+          <select id="cancel"><option value="flexible">Flexible</option><option value="moderate" selected>Moderate</option><option value="firm">Firm</option><option value="strict">Strict / Non-refundable</option></select></div>
+      </div>
+      <label>Photo quality</label>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="pro"> Professional / bright daylight photos</label>
+        <label class="check"><input type="checkbox" id="captions"> Every photo has a caption</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Amenities &amp; settings</h2>
+      <div class="checks" id="amenities"></div>
+      <label>Booking settings</label>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="instant"> Instant Book on</label>
+        <label class="check"><input type="checkbox" id="fast"> Reply within 1 hour</label>
+        <label class="check"><input type="checkbox" id="badge"> Superhost / Guest favourite</label>
+      </div>
+    </div>
+
+    <button class="btn" type="submit">Get my free score →</button>
+    <p class="muted" style="text-align:center">No sign-up. Nothing is uploaded: your listing is scored in your browser.</p>
+  </form>
+
+  <section id="result">
+    <div class="card">
+      <div class="scorehead">
+        <div class="ring" id="ring"><div><span><b id="score">0</b><small>/ 100</small></span></div></div>
+        <div class="verdict"><h3 id="verdict"></h3><p id="verdictSub"></p></div>
+      </div>
+      <div class="bars" id="bars"></div>
+    </div>
+
+    <div class="card">
+      <h2 id="fixTitle">Your top fixes</h2>
+      <div id="freeFixes"></div>
+      <div class="locked" id="lockedWrap">
+        <div id="lockedFixes"></div>
+        <div class="paywall"><div class="box">
+          <h4 id="lockTitle">Unlock the full report</h4>
+          <p>All fixes, a rewritten title &amp; description, and price benchmarking against similar listings near you.</p>
+          <button class="btn" id="unlock">Unlock for €9</button>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="share">Share my score</button>
+      <button class="btn ghost" id="again">Edit listing</button>
+    </div>
+  </section>
+</div>
+
+<dialog id="shareDlg">
+  <h3 style="margin:0">Your score card</h3>
+  <img id="cardPreview" alt="Your HostScore card">
+  <div class="actions">
+    <button class="btn" id="dl">Download</button>
+    <button class="btn ghost" id="closeShare">Close</button>
+  </div>
+</dialog>
+
+<dialog id="payDlg">
+  <h3 style="margin-top:0">Full reports are coming soon</h3>
+  <p class="muted">We're putting the finishing touches on full reports. Meanwhile, start with the free fixes above. They are the ones with the biggest impact.</p>
+  <button class="btn" type="button" id="closePay">Got it</button>
+</dialog>
+
+<script>
+const SITE = 'hostscore-app.github.io';
+const AMENITIES = [
+  { id: 'wifi', label: 'Fast Wi-Fi', w: 2, why: 'Wi-Fi is the #1 searched amenity. Listings without it are filtered out.' },
+  { id: 'ac', label: 'Air conditioning', w: 2, why: 'Guests filter by AC in summer. Missing it hides you from a large share of searches.' },
+  { id: 'kitchen', label: 'Kitchen', w: 1, why: 'Longer stays and families filter by kitchen.' },
+  { id: 'washer', label: 'Washer', w: 1, why: 'Key filter for stays of 5+ nights.' },
+  { id: 'workspace', label: 'Dedicated workspace', w: 1, why: 'Remote workers book longer and pay more. A desk and chair is enough.' },
+  { id: 'selfcheckin', label: 'Self check-in', w: 1, why: 'Late arrivals choose self check-in. A smart lock or lockbox costs under €100.' },
+  { id: 'parking', label: 'Parking', w: 1, why: 'Road-trippers filter by parking. Even paid parking nearby counts.' },
+  { id: 'coffee', label: 'Coffee maker', w: 0.5, why: 'Cheap to add and shows up in reviews.' },
+  { id: 'tv', label: 'TV / streaming', w: 0.5, why: 'Cheap to add; a Netflix-ready TV is now expected.' },
+];
+const CATS = [
+  { key: 'photos', label: 'Photos', max: 25 },
+  { key: 'reviews', label: 'Reviews', max: 25 },
+  { key: 'title', label: 'Title', max: 15 },
+  { key: 'description', label: 'Description', max: 15 },
+  { key: 'amenities', label: 'Amenities', max: 10 },
+  { key: 'settings', label: 'Settings', max: 10 },
+];
+
+const $ = id => document.getElementById(id);
+$('amenities').innerHTML = AMENITIES.map(a =>
+  `<label class="check"><input type="checkbox" id="am_${a.id}"> ${a.label}</label>`).join('');
+
+function readForm() {
+  const num = id => parseFloat($(id).value) || 0;
+  return {
+    title: $('title').value.trim(), desc: $('desc').value.trim(),
+    photos: num('photos'), rating: num('rating'), reviews: num('reviews'), cancel: $('cancel').value,
+    pro: $('pro').checked, captions: $('captions').checked,
+    instant: $('instant').checked, fast: $('fast').checked, badge: $('badge').checked,
+    amenities: Object.fromEntries(AMENITIES.map(a => [a.id, $('am_' + a.id).checked])),
+  };
+}
+
+// Each scorer returns { pts, fixes: [{ title, why, impact }] }; impact = points lost.
+function scoreTitle(t) {
+  const fixes = []; let pts = 0;
+  if (!t) return { pts: 0, fixes: [{ title: 'Add a listing title', why: 'Your title is the first thing guests read in search results.', impact: 15 }] };
+  const len = t.length;
+  if (len >= 30 && len <= 50) pts += 6;
+  else if (len > 50) { pts += 3; fixes.push({ title: 'Shorten your title to 50 characters', why: `It is ${len} characters. Airbnb cuts it off in search, so guests miss the end.`, impact: 3 }); }
+  else { pts += len >= 20 ? 3 : 1; fixes.push({ title: 'Use more of your title', why: `It is only ${len} characters. Aim for 30–50 to fit your best features.`, impact: len >= 20 ? 3 : 5 }); }
+  if (/(view|balcon|terrace|pool|parking|metro|cent(er|re)|beach|sea|garden|jacuzzi|hot tub|renovated|brand new|loft|penthouse|rooftop|walk|steps|min\b|minutes|fireplace|design)/i.test(t)) pts += 5;
+  else fixes.push({ title: 'Lead your title with your best feature', why: 'Titles naming a concrete feature (sea view, balcony, 5 min to the center) get more clicks than generic ones like "Cozy apartment".', impact: 5 });
+  const letters = t.replace(/[^a-z]/gi, '');
+  if (letters.length && letters.replace(/[^A-Z]/g, '').length / letters.length > 0.5) fixes.push({ title: 'Stop shouting in your title', why: 'ALL CAPS looks spammy and lowers trust.', impact: 2 });
+  else pts += 2;
+  if (/!{2,}|★|☆|\$\$/.test(t)) fixes.push({ title: 'Remove "!!!" and symbols from your title', why: 'They read as spam and waste characters.', impact: 2 });
+  else pts += 2;
+  return { pts, fixes };
+}
+
+function scorePhotos(f) {
+  const fixes = []; let pts; const n = f.photos;
+  if (n >= 20 && n <= 40) pts = 15;
+  else if (n > 40) { pts = 13; fixes.push({ title: `Cut down to your best 30 photos`, why: `${n} photos is a lot; guests stop scrolling. Remove near-duplicates.`, impact: 2 }); }
+  else if (n >= 15) { pts = 11; fixes.push({ title: 'Add a few more photos (aim for 20–30)', why: `You have ${n}. Show every room, the view, the street and the neighbourhood.`, impact: 4 }); }
+  else if (n >= 10) { pts = 7; fixes.push({ title: 'Add at least 10 more photos', why: `Only ${n} photos. Top listings show 20–30, covering every room plus details.`, impact: 8 }); }
+  else { pts = 3; fixes.push({ title: 'You need far more photos', why: `Only ${n} photos. This is likely your biggest problem: guests skip listings they can't see.`, impact: 12 }); }
+  if (f.pro) pts += 6; else fixes.push({ title: 'Get bright, professional photos', why: 'Photos are the #1 reason guests click. Shoot in daylight, lights on, wide angle, or hire a photographer (~€150).', impact: 6 });
+  if (f.captions) pts += 4; else fixes.push({ title: 'Caption every photo', why: 'Captions ("Queen bed, blackout curtains") answer questions before guests ask them.', impact: 4 });
+  return { pts, fixes };
+}
+
+function scoreDescription(d) {
+  const fixes = []; let pts = 0;
+  if (!d) return { pts: 0, fixes: [{ title: 'Write a description', why: 'An empty description makes guests doubt the listing is real.', impact: 15 }] };
+  const words = d.split(/\s+/).filter(Boolean).length;
+  if (words >= 120 && words <= 400) pts += 7;
+  else if (words < 120) { pts += words >= 60 ? 4 : 1; fixes.push({ title: 'Write a fuller description', why: `It is only ${words} words. Aim for 150–300: the space, the beds, the area and how to get there.`, impact: words >= 60 ? 3 : 6 }); }
+  else { pts += 4; fixes.push({ title: 'Tighten your description', why: `${words} words is too long to read on a phone. Keep it under 400 and lead with the highlights.`, impact: 3 }); }
+  const checks = [
+    [/(minute|walk|metro|subway|bus|tram|airport|station|cent(er|re)|beach|restaurant|shop|caf)/i, 3, 'Describe the location', 'Say how many minutes to the center, the beach or public transport. Location is what guests ask about most.'],
+    [/(bed|sofa|sleeps|queen|king|double|single|bunk)/i, 2, 'Explain the sleeping setup', 'List every bed and who it suits. "Sleeps 4" is not enough.'],
+    [/(self.?check|check.?in|keypad|lock ?box|smart lock|key)/i, 2, 'Explain check-in', 'Guests worry about arrival. Say how check-in works and whether it is self check-in.'],
+    [/(wi.?fi|internet|mbps)/i, 1, 'Mention your Wi-Fi speed', 'Remote workers look for a speed number, e.g. "100 Mbps fibre".'],
+  ];
+  for (const [re, w, title, why] of checks) { if (re.test(d)) pts += w; else fixes.push({ title, why, impact: w }); }
+  return { pts, fixes };
+}
+
+function scoreReviews(f) {
+  const fixes = []; let pts = 0; const r = f.rating, n = f.reviews;
+  if (n === 0) {
+    fixes.push({ title: 'Get your first 5 reviews fast', why: 'New listings rank low. Offer a 15–20% new-listing discount and ask every guest for a review.', impact: 20 });
+    return { pts: 5, fixes };
+  }
+  if (r >= 4.9) pts += 15;
+  else if (r >= 4.8) { pts += 12; fixes.push({ title: 'Push your rating above 4.9', why: `At ${r}, you are just below the top tier. Check recent reviews for the one repeated complaint and fix it.`, impact: 3 }); }
+  else if (r >= 4.7) { pts += 9; fixes.push({ title: 'Fix what guests complain about', why: `A ${r} rating ranks you below most competitors. Look for repeated words (clean, noise, bed, check-in) in your reviews.`, impact: 6 }); }
+  else if (r >= 4.5) { pts += 5; fixes.push({ title: 'Your rating is hurting bookings', why: `${r} is below what most guests will book. Fixing cleanliness and accuracy issues is the fastest path up.`, impact: 10 }); }
+  else { pts += 2; fixes.push({ title: 'Your rating is a red flag for guests', why: `At ${r}, many guests filter you out. Consider a reset: deep clean, new photos that match reality, better beds.`, impact: 13 }); }
+  if (n >= 100) pts += 10;
+  else if (n >= 50) { pts += 8; fixes.push({ title: 'Keep the reviews coming', why: `${n} reviews is strong; 100+ puts you among the most trusted listings in your area.`, impact: 2 }); }
+  else if (n >= 20) { pts += 6; fixes.push({ title: 'Ask every guest for a review', why: `${n} reviews is decent, 50+ builds much more trust. Send a friendly message the day after checkout.`, impact: 4 }); }
+  else if (n >= 5) { pts += 3; fixes.push({ title: 'Build up your review count', why: `Only ${n} reviews. Send a review request after every stay and leave guests a review first.`, impact: 7 }); }
+  else { pts += 1; fixes.push({ title: 'Get more reviews', why: `Only ${n} reviews. Run a short discount to fill the calendar and collect reviews.`, impact: 9 }); }
+  return { pts, fixes };
+}
+
+function scoreAmenities(f) {
+  let pts = 0; const fixes = [];
+  for (const a of AMENITIES) {
+    if (f.amenities[a.id]) pts += a.w;
+    else fixes.push({ title: `Add: ${a.label}`, why: a.why, impact: a.w });
+  }
+  return { pts, fixes };
+}
+
+function scoreSettings(f) {
+  let pts = 0; const fixes = [];
+  if (f.instant) pts += 3; else fixes.push({ title: 'Turn on Instant Book', why: 'Airbnb ranks Instant Book listings higher and many guests filter by it.', impact: 3 });
+  if (f.fast) pts += 3; else fixes.push({ title: 'Reply within an hour', why: 'Response time affects ranking. Use saved replies or an auto-responder.', impact: 3 });
+  if (f.cancel === 'flexible' || f.cancel === 'moderate') pts += 2;
+  else fixes.push({ title: 'Soften your cancellation policy', why: 'Strict policies scare guests off. Moderate is a good balance between safety and bookings.', impact: 2 });
+  if (f.badge) pts += 2; else fixes.push({ title: 'Work towards Superhost / Guest favourite', why: 'The badge lifts click-through in search. It comes from ratings, response rate and zero cancellations.', impact: 2 });
+  return { pts, fixes };
+}
+
+function score(f) {
+  const parts = {
+    title: scoreTitle(f.title), description: scoreDescription(f.desc), photos: scorePhotos(f),
+    reviews: scoreReviews(f), amenities: scoreAmenities(f), settings: scoreSettings(f),
+  };
+  const total = Math.round(Object.values(parts).reduce((s, p) => s + p.pts, 0));
+  const fixes = Object.values(parts).flatMap(p => p.fixes).sort((a, b) => b.impact - a.impact);
+  return { total, parts, fixes };
+}
+
+function verdictFor(s) {
+  if (s >= 90) return ['Top-tier listing', 'You are ahead of most hosts. The remaining fixes are fine-tuning.', 'Top 10%'];
+  if (s >= 75) return ['Strong listing', 'Good, but a few fixes could move you to the first page of results.', 'Top 30%'];
+  if (s >= 55) return ['Average listing', 'You are leaving bookings on the table. The fixes below matter.', 'Average'];
+  return ['Needs work', 'Guests are skipping you in search. The good news: the fixes are clear.', 'Needs work'];
+}
+const colorFor = p => p >= 0.8 ? 'var(--good)' : p >= 0.55 ? 'var(--mid)' : 'var(--bad)';
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fixHtml = x => `<div class="fix"><div class="top"><div><b>${esc(x.title)}</b><p>${esc(x.why)}</p></div><span class="tag">+${+x.impact.toFixed(1)} pts</span></div></div>`;
+
+let last;
+function render(res) {
+  last = res;
+  const [v, sub] = verdictFor(res.total);
+  $('score').textContent = res.total;
+  $('verdict').textContent = v; $('verdictSub').textContent = sub;
+  const ring = $('ring');
+  ring.style.setProperty('--c', colorFor(res.total / 100));
+  let p = 0; const step = () => { p = Math.min(res.total, p + 2); ring.style.setProperty('--p', p); if (p < res.total) requestAnimationFrame(step); };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) ring.style.setProperty('--p', res.total); else step();
+  $('bars').innerHTML = CATS.map(c => {
+    const pts = Math.round(res.parts[c.key].pts * 10) / 10, pct = pts / c.max;
+    return `<div class="bar"><span>${c.label}</span><div class="track"><div class="fill" style="width:${pct * 100}%;background:${colorFor(pct)}"></div></div><span class="num">${pts}/${c.max}</span></div>`;
+  }).join('');
+  const free = res.fixes.slice(0, 2), locked = res.fixes.slice(2);
+  const gain = Math.round(res.fixes.reduce((s, x) => s + x.impact, 0));
+  $('fixTitle').textContent = res.fixes.length ? `${res.fixes.length} fixes found · up to +${gain} points` : 'No fixes found. Your listing is excellent!';
+  $('freeFixes').innerHTML = free.map(fixHtml).join('');
+  $('lockedFixes').innerHTML = locked.slice(0, 3).map(fixHtml).join('');
+  $('lockedWrap').style.display = locked.length ? '' : 'none';
+  $('lockedWrap').style.minHeight = locked.length ? '260px' : '';
+  $('lockTitle').textContent = `Unlock ${locked.length} more fixes`;
+  $('form').style.display = 'none'; $('result').style.display = 'block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+$('form').addEventListener('submit', e => { e.preventDefault(); render(score(readForm())); });
+$('again').onclick = () => { $('result').style.display = 'none'; $('form').style.display = 'block'; window.scrollTo({ top: 0 }); };
+$('unlock').onclick = () => $('payDlg').showModal();
+$('closePay').onclick = () => $('payDlg').close();
+
+$('example').onclick = () => {
+  $('title').value = 'Cozy apartment in the city';
+  $('desc').value = 'Nice and cozy apartment, fully equipped. Perfect for couples and friends. Close to everything. Wifi available. Contact us for more info!';
+  $('photos').value = 12; $('rating').value = 4.72; $('reviews').value = 18; $('cancel').value = 'strict';
+  ['wifi', 'kitchen', 'tv', 'coffee'].forEach(id => $('am_' + id).checked = true);
+  $('fast').checked = true;
+};
+
+function drawCard(s) {
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
+  const x = c.getContext('2d'); const font = '-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif';
+  const g = x.createLinearGradient(0, 0, 1080, 1350); g.addColorStop(0, '#ff5a5f'); g.addColorStop(1, '#c2185b');
+  x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
+  x.fillStyle = '#fff'; x.textAlign = 'center';
+  x.font = `800 56px ${font}`; x.fillText('HostScore', 540, 150);
+  x.font = `500 44px ${font}`; x.globalAlpha = 0.9; x.fillText('My listing scored', 540, 330); x.globalAlpha = 1;
+  // ring
+  x.lineWidth = 36; x.strokeStyle = 'rgba(255,255,255,.25)';
+  x.beginPath(); x.arc(540, 640, 230, 0, Math.PI * 2); x.stroke();
+  x.strokeStyle = '#fff'; x.lineCap = 'round';
+  x.beginPath(); x.arc(540, 640, 230, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.total / 100); x.stroke();
+  x.font = `800 220px ${font}`; x.fillText(String(s.total), 540, 715);
+  x.font = `600 44px ${font}`; x.globalAlpha = 0.85; x.fillText('out of 100', 540, 790); x.globalAlpha = 1;
+  const badge = verdictFor(s.total)[2];
+  x.font = `700 48px ${font}`; const w = x.measureText(badge).width + 80;
+  x.fillStyle = 'rgba(255,255,255,.2)'; x.beginPath(); x.roundRect(540 - w / 2, 950, w, 90, 45); x.fill();
+  x.fillStyle = '#fff'; x.fillText(badge, 540, 1012);
+  x.font = `500 42px ${font}`; x.fillText('How does yours score?', 540, 1200);
+  x.font = `700 42px ${font}`; x.fillText(SITE, 540, 1260);
+  return c;
+}
+$('share').onclick = async () => {
+  const canvas = drawCard(last);
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  const file = new File([blob], `hostscore-${last.total}.png`, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: `My Airbnb listing scored ${last.total}/100 on HostScore. How does yours score? https://${SITE}` }); return; } catch {}
+  }
+  $('cardPreview').src = URL.createObjectURL(blob); $('shareDlg').showModal();
+  $('dl').onclick = () => { const a = document.createElement('a'); a.href = $('cardPreview').src; a.download = file.name; a.click(); };
+};
+$('closeShare').onclick = () => $('shareDlg').close();
+</script>
+</body>
+</html>
