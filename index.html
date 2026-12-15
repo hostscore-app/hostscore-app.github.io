@@ -46,7 +46,10 @@
   .logo i { width: 26px; height: 26px; border-radius: 8px; background: conic-gradient(from 200deg, var(--brand), #c084fc, var(--brand)); display: inline-block; }
   .trust { margin-left: auto; display: flex; gap: 14px; color: var(--muted); font-size: 13px; }
   .trust span::before { content: "✓ "; color: var(--good); font-weight: 700; }
-  @media (max-width: 640px) { .trust { display: none; } }
+  @media (max-width: 640px) { .trust { display: none; } #clearTop { margin-left: auto; } }
+  .btn.sm { padding: 8px 12px; font-size: 13px; border-radius: 10px; }
+  .found-actions { display: flex; gap: 18px; margin-top: 8px; flex-wrap: wrap; }
+  .found-actions .link { font-size: 14px; }
 
   .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px 120px; }
 
@@ -233,6 +236,7 @@
 <div class="top"><div class="in">
   <div class="logo"><i aria-hidden="true"></i>HostScore</div>
   <div class="trust"><span>Free</span><span>No sign-up</span><span>Nothing leaves your browser</span></div>
+  <button class="btn ghost sm" id="clearTop" type="button" hidden>✕ Clear all</button>
 </div></div>
 
 <div class="wrap">
@@ -252,7 +256,7 @@
       </div>
     </div>
     <div class="found" id="found" role="status"></div>
-    <div class="alt"><span>or</span><button class="link" id="manual" type="button">fill it in manually ↓</button><span aria-hidden="true">·</span><button class="link" id="example" type="button">try an example</button><span aria-hidden="true">·</span><button class="link" id="reset" type="button" style="color:var(--muted)">start over</button></div>
+    <div class="alt"><span>or</span><button class="link" id="manual" type="button">fill it in manually ↓</button><span aria-hidden="true">·</span><button class="link" id="example" type="button">try an example</button><span aria-hidden="true">·</span><button class="link" id="reset" type="button" style="color:var(--muted)">clear everything</button></div>
   </section>
 
   <div class="grid">
@@ -624,7 +628,7 @@ function render() {
   // mobile bar
   $('mScore').textContent = res.total; $('mGrade').textContent = g;
   $('mGain').textContent = res.fixes.length ? `+${Math.min(gain, 100 - res.total)} possible` : '';
-  $('mbar').classList.add('on');
+  $('mbar').classList.add('on'); $('clearTop').hidden = false;
 
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => { $('live').textContent = `Score ${res.total} out of 100, grade ${g}.`; }, 900);
@@ -638,7 +642,7 @@ function renderEmpty() {
   $('bars').innerHTML = CATS.map(c => `<div class="brow"><span>${c.label}</span><div class="t"><i></i></div><span class="n num">0/${c.max}</span></div>`).join('');
   document.querySelectorAll('[data-sub]').forEach(el => { const c = CATS.find(x => x.key === el.dataset.sub); el.textContent = `0/${c.max}`; el.className = 'pill num'; });
   $('fixes').innerHTML = '<li class="empty">Your biggest wins will appear here, ranked by how many points each one adds.</li>';
-  $('gain').textContent = ''; $('locked').hidden = true; $('mbar').classList.remove('on');
+  $('gain').textContent = ''; $('locked').hidden = true; $('mbar').classList.remove('on'); $('clearTop').hidden = true;
 }
 
 /* ---------- Live updates + draft ---------- */
@@ -714,13 +718,37 @@ function runMagic() {
   }
   el.classList.remove('warn');
   const { out, found } = parseListing(text);
-  apply(out); schedule(); track('magic-paste');
+  undoState = snapshot();            // what the form held before this paste
+  if (found.length) { resetForm(); apply(out); }   // a fresh paste replaces old values instead of mixing with them
+  schedule(); track('magic-paste');
   el.style.display = 'block';
-  el.innerHTML = found.length
+  el.innerHTML = (found.length
     ? `<b>Found ${found.length} details:</b> ${esc(found.join(', '))}. Check the fields below and fill in anything missing.`
-    : `We couldn't read that page. Paste your title and description into the fields below instead.`;
+    : `We couldn't read that page. Paste your title and description into the fields below instead.`)
+    + `<div class="found-actions">${found.length ? '<button class="link" type="button" data-do="undo">↶ Undo paste</button>' : ''}<button class="link" type="button" data-do="clear">✕ Clear everything</button></div>`;
   if (found.length) $('sec-title').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 }
+let undoState = null;
+function clearAll() {
+  undoState = snapshot();
+  resetForm(); $('paste').value = '';
+  try { localStorage.removeItem(DRAFT_KEY); } catch {}
+  render();
+  const el = $('found'); el.classList.remove('warn'); el.style.display = 'block';
+  el.innerHTML = `<b>Everything cleared.</b> Paste a listing or fill in the fields to start again.<div class="found-actions"><button class="link" type="button" data-do="undo">↶ Undo</button></div>`;
+  window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  setTimeout(() => $('paste').focus({ preventScroll: true }), reduced ? 0 : 350);
+  track('clear-all');
+}
+function undo() {
+  if (!undoState) return;
+  resetForm(); apply(undoState); undoState = null; schedule();
+  $('found').style.display = 'none';
+}
+$('found').addEventListener('click', e => {
+  const b = e.target.closest('[data-do]'); if (!b) return;
+  if (b.dataset.do === 'undo') undo(); else clearAll();
+});
 $('analyze').onclick = runMagic;
 $('paste').addEventListener('paste', () => setTimeout(runMagic, 30));
 
@@ -732,9 +760,16 @@ $('example').onclick = () => {
   schedule(); $('panel').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 };
 function resetForm() { $('editor').reset(); $('photos').value = 0; prevTotal = null; }
-$('reset').onclick = () => { resetForm(); $('paste').value = ''; $('found').style.display = 'none'; try { localStorage.removeItem(DRAFT_KEY); } catch {} render(); window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); };
+$('reset').onclick = clearAll;
+$('clearTop').onclick = clearAll;
 $('mGo').onclick = () => $('fixCard').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-new IntersectionObserver(([e]) => { $('mbar').style.visibility = e.isIntersecting ? 'hidden' : 'visible'; }).observe($('panel'));
+// Hide the floating score bar while the paste box or the score panel itself is on screen.
+const onScreen = new Set();
+const mObs = new IntersectionObserver(entries => {
+  entries.forEach(e => e.isIntersecting ? onScreen.add(e.target) : onScreen.delete(e.target));
+  $('mbar').style.visibility = onScreen.size ? 'hidden' : 'visible';
+});
+mObs.observe($('panel')); mObs.observe(document.querySelector('.magic'));
 
 /* ---------- Challenge links ---------- */
 const params = new URLSearchParams(location.search);
