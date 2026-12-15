@@ -352,9 +352,12 @@ function render(res) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-$('form').addEventListener('submit', e => { e.preventDefault(); render(score(readForm())); });
+// Anonymous event counts in GoatCounter (no cookies, no personal data).
+const track = name => { try { window.goatcounter?.count({ path: name, title: name, event: true }); } catch {} };
+
+$('form').addEventListener('submit', e => { e.preventDefault(); render(score(readForm())); track('score-checked'); });
 $('again').onclick = () => { $('result').style.display = 'none'; $('form').style.display = 'block'; window.scrollTo({ top: 0 }); };
-$('unlock').onclick = () => $('payDlg').showModal();
+$('unlock').onclick = () => { $('payDlg').showModal(); track('unlock-clicked'); };
 $('closePay').onclick = () => $('payDlg').close();
 $('closeDone').onclick = () => $('payDlg').close();
 $('waitForm').addEventListener('submit', async e => {
@@ -366,7 +369,7 @@ $('waitForm').addEventListener('submit', async e => {
       body: JSON.stringify({ email: $('email').value.trim(), score: last?.total, fixes: last?.fixes.length, _subject: 'HostScore waitlist signup' }),
     });
     if (!r.ok) throw new Error(r.status);
-    $('payAsk').style.display = 'none'; $('payDone').style.display = 'block';
+    $('payAsk').style.display = 'none'; $('payDone').style.display = 'block'; track('waitlist-signup');
   } catch { $('waitErr').style.display = 'block'; }
   finally { $('waitBtn').disabled = false; $('waitBtn').textContent = 'Notify me'; }
 });
@@ -403,6 +406,7 @@ function drawCard(s) {
   return c;
 }
 $('share').onclick = async () => {
+  track('share-clicked');
   const canvas = drawCard(last);
   const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
   const file = new File([blob], `hostscore-${last.total}.png`, { type: 'image/png' });
@@ -414,5 +418,6 @@ $('share').onclick = async () => {
 };
 $('closeShare').onclick = () => $('shareDlg').close();
 </script>
+<script data-goatcounter="https://hostscore.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>
