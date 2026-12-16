@@ -1017,7 +1017,7 @@ $('fixes').addEventListener('click', e => {
 function parseListing(text) {
   const out = {}; const found = [];
   const lines = text.split(/\n+/).map(s => s.trim()).filter(Boolean);
-  const junk = /^(share|save|show all|reserve|airbnb|booking|log in|sign up|menu|search|home|help|english|€|\$|guests?|check-?in|checkout|add dates)/i;
+  const junk = /^(skip to|share|save|show all|show more|show original|translated|reserve|airbnb|booking|log in|sign up|menu|search|home|help|english|€|\$|guests?|check-?in|checkout|add dates)/i;
   const title = lines.find(l => l.length >= 12 && l.length <= 90 && !junk.test(l) && !/review|rating|★|·|https?:\/\/|www\./i.test(l));
   if (title) { out.title = title; found.push('title'); }
   const paras = text.split(/\n\s*\n|\n(?=[A-Z])/).map(s => s.trim()).filter(p => p.split(/\s+/).length > 35);
@@ -1166,13 +1166,21 @@ $('found').addEventListener('click', e => {
 });
 
 /* ---------- 1-click bookmark button ---------- */
-const bmCode = `(function(){var e=document.getElementById('data-deferred-state-0');if(!e||!/airbnb\\./.test(location.hostname)){alert('Open your Airbnb listing page first, then click HostScore.');return;}var r=(${hsExtract.toString()})(JSON.parse(e.textContent));window.open('https://${SITE}/#import='+encodeURIComponent(JSON.stringify(r)),'_blank');})()`;
+// The button never shows an alert: if it can't read the page, it opens HostScore with the reason and clear next steps.
+const bmCode = `(function(){var go=function(h){window.open('https://${SITE}/#'+h,'_blank');};try{if(!/airbnb\\./.test(location.hostname))return go('import-failed=not-airbnb');if(!/\\/rooms\\//.test(location.pathname))return go('import-failed=not-listing');var e=document.getElementById('data-deferred-state-0');if(!e)return go('import-failed=no-data');var r=(${hsExtract.toString()})(JSON.parse(e.textContent));if(!r||!r.title)return go('import-failed=no-data');go('import='+encodeURIComponent(JSON.stringify(r)));}catch(x){go('import-failed=no-data');}})()`;
 $('bmLink').href = 'javascript:' + encodeURIComponent(bmCode);
 $('bmLink').addEventListener('click', e => { e.preventDefault(); $('bmLink').textContent = '↑ Drag me to the bookmarks bar'; setTimeout(() => { $('bmLink').textContent = '✨ HostScore'; }, 2200); });
 function openBm() { $('bmDlg').showModal(); track('x-bookmark-open'); }
 $('bmOpen').onclick = openBm;
 $('bmClose').onclick = () => $('bmDlg').close();
+const BM_FAIL = {
+  'not-airbnb': '<b>The 1-click button only works on Airbnb.</b> Open your listing on airbnb.com (the page guests see), then click ✨ HostScore again. Or paste your Airbnb link above.',
+  'not-listing': '<b>Open the listing page itself</b>, the one whose address has <b style="color:inherit">/rooms/</b> in it, then click ✨ HostScore again. Or paste your Airbnb link above.',
+  'no-data': '<b>We couldn\'t read that Airbnb page.</b> Airbnb may have changed it. Paste your listing link above instead, or open the page, press <span class="kbd">⌘A</span> then <span class="kbd">⌘C</span>, and paste it here.',
+};
 function importFromHash() {
+  const fail = location.hash.match(/^#import-failed=([a-z-]+)/);
+  if (fail) { warn(BM_FAIL[fail[1]] || BM_FAIL['no-data']); track('2-import-button-failed'); history.replaceState(null, '', location.pathname + location.search); return; }
   if (!location.hash.startsWith('#import=')) return;
   try { applyImport(JSON.parse(decodeURIComponent(location.hash.slice(8))), 'button'); }
   catch { warn('<b>We couldn\'t read that listing.</b> Try the button again on your listing page, or paste your Airbnb link above.'); }
