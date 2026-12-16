@@ -190,6 +190,8 @@
   .ring .c small { color: var(--muted); font-size: 12px; }
   .delta { position: absolute; right: -6px; top: 6px; font-weight: 800; font-size: 15px; opacity: 0; pointer-events: none; }
   .delta.show { animation: pop 1.1s ease forwards; }
+  .ring.lvl { animation: lvl .9s ease; }
+  @keyframes lvl { 0% { transform: scale(1); filter: drop-shadow(0 0 0 transparent); } 35% { transform: scale(1.07); filter: drop-shadow(0 0 14px color-mix(in srgb, var(--good) 60%, transparent)); } 100% { transform: scale(1); filter: drop-shadow(0 0 0 transparent); } }
   @keyframes pop { 0% { opacity: 0; transform: translateY(6px); } 20% { opacity: 1; transform: translateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
   .grade { display: inline-grid; place-items: center; min-width: 40px; height: 32px; padding: 0 10px; border-radius: 10px; font-weight: 800; background: var(--soft); color: var(--muted); font-size: 17px; }
   .verdict h3 { margin: 8px 0 2px; font-size: 19px; letter-spacing: -0.015em; }
@@ -212,7 +214,12 @@
   .fix p { margin: 4px 0 8px; color: var(--muted); font-size: 13px; line-height: 1.45; }
   .fix .act { font-size: 13px; font-weight: 600; color: var(--brand); background: none; border: 0; padding: 0; cursor: pointer; }
   .locked { margin-top: 8px; border: 1px dashed color-mix(in srgb, var(--brand) 40%, transparent); border-radius: var(--r-sm); padding: 14px; background: var(--brand-soft); }
-  .locked .ghostline { height: 10px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 10%, transparent); margin: 6px 0; filter: blur(1px); }
+  .lk { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+  .lk li { display: grid; grid-template-columns: 1fr auto 48px; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; background: var(--card); font-size: 14px; }
+  .lk .lk-n { color: var(--muted); font-size: 12px; }
+  .lk b { color: var(--good); text-align: right; }
+  .locked .lk-more { font-size: 13px; color: var(--muted); }
+  .fix .slow { font-style: normal; font-weight: 600; color: var(--muted); }
   .locked p { margin: 8px 0 12px; font-size: 14px; }
   .empty { color: var(--muted); font-size: 14px; padding: 8px 0; }
 
@@ -297,8 +304,8 @@
       <section class="card" id="sec-photos">
         <div class="card-h"><span class="step">3</span><h2>Photos</h2><span class="pill num" data-sub="photos">0/25</span></div>
         <label class="f" for="photos">How many photos does your listing have?</label>
-        <div class="range-row"><input type="range" id="photos" min="0" max="60" value="0"><output id="photosOut" class="num" for="photos">0</output></div>
-        <div class="ticks"><span>0</span><span>20–40 is ideal</span><span>60+</span></div>
+        <div class="range-row"><input type="range" id="photos" min="0" max="150" value="0"><output id="photosOut" class="num" for="photos">0</output></div>
+        <div class="ticks"><span>0</span><span>20+ is ideal</span><span>150</span></div>
         <div class="gap"></div>
         <label class="sw"><span class="txt"><b>Bright, professional photos</b><small>Daylight, lights on, wide angle</small></span><input type="checkbox" role="switch" id="pro"></label>
         <label class="sw"><span class="txt"><b>Every photo has a caption</b><small>"Queen bed, blackout curtains"</small></span><input type="checkbox" role="switch" id="captions"></label>
@@ -367,8 +374,9 @@
         <div class="fx-h"><h3>Biggest wins</h3><span id="gain" class="num"></span></div>
         <ol class="fixes" id="fixes"></ol>
         <div class="locked" id="locked" hidden>
-          <div class="ghostline" style="width:80%"></div><div class="ghostline" style="width:60%"></div>
-          <p><b id="lockedN">0 more fixes</b> plus an AI-rewritten title &amp; description and price benchmarking.</p>
+          <p><b id="lockedN">0 more fixes</b> found in your listing:</p>
+          <ul class="lk" id="lockedList"></ul>
+          <p class="lk-more">The full report gives every fix with step-by-step instructions, plus a rewritten title and description for your listing.</p>
           <button class="btn block" id="unlock" type="button">Unlock the full report · €9</button>
         </div>
       </div>
@@ -441,6 +449,7 @@
 <dialog id="payDlg">
   <div id="payAsk">
     <h3>Full reports are almost here</h3>
+    <p>One-time €9, no subscription. That is less than the cleaning fee of a single booking, for every fix in your listing plus a rewritten title and description.</p>
     <p>Leave your email and we'll send you your full report the day it launches, at 50% off. We only use it for that. <button class="link" type="button" data-privacy style="font-size:inherit">Privacy</button></p>
     <form id="waitForm">
       <input class="input" type="email" id="email" required placeholder="you@example.com" autocomplete="email" aria-label="Email">
@@ -479,7 +488,7 @@ const CATS = [
   { key: 'amenities', label: 'Amenities', max: 10, sec: 'sec-amen' },
   { key: 'settings', label: 'Settings', max: 10, sec: 'sec-settings' },
 ];
-const TITLE_FEATURES = /(sea ?view|view|balcon\w*|terrace|pool|parking|metro|cent(?:er|re)|beach|seafront|garden|jacuzzi|hot tub|renovated|brand new|loft|penthouse|rooftop|\d+\s*min|steps|walk|fireplace|design\w*|sauna|old town|historic)/ig;
+const TITLE_FEATURES = /\b(sea ?views?|views?|balcon\w*|terrace|pool|parking|metro|central|cent(?:er|re)|downtown|beach\w*|seafront|waterfront|harbou?r|garden|jacuzzi|hot tub|renovated|brand new|loft|penthouse|rooftop|\d+\s*min\w*|steps (?:to|from)|walk\w*|fireplace|sauna|old town|historic)\b/ig;
 const DESC_CHECKS = [
   { key: 'loc', label: 'Location & transport', w: 3, re: /(minute|walk|metro|subway|bus|tram|airport|station|cent(er|re)|beach|restaurant|shop|caf)/i, title: 'Describe the location', why: 'Say how many minutes to the center, the beach or public transport. Location is what guests ask about most.' },
   { key: 'beds', label: 'Beds', w: 2, re: /(bed|sofa|sleeps|queen|king|double|single|bunk)/i, title: 'Explain the sleeping setup', why: 'List every bed and who it suits. "Sleeps 4" is not enough.' },
@@ -535,8 +544,7 @@ function scoreTitle(t) {
 }
 function scorePhotos(f) {
   const fixes = []; let pts; const n = f.photos;
-  if (n >= 20 && n <= 40) pts = 15;
-  else if (n > 40) { pts = 13; fixes.push({ title: 'Cut down to your best 30 photos', why: `${n} photos is a lot; guests stop scrolling. Remove near-duplicates.`, impact: 2, act: go('photos') }); }
+  if (n >= 20) pts = 15;
   else if (n >= 15) { pts = 11; fixes.push({ title: 'Add a few more photos (aim for 20–30)', why: `You have ${n}. Show every room, the view, the street and the neighbourhood.`, impact: 4, act: go('photos') }); }
   else if (n >= 10) { pts = 7; fixes.push({ title: 'Add at least 10 more photos', why: `Only ${n} photos. Top listings show 20–30, covering every room plus details.`, impact: 8, act: go('photos') }); }
   else { pts = 3; fixes.push({ title: n ? 'You need far more photos' : 'Add your photo count', why: n ? `Only ${n} photos. Guests skip listings they can't see.` : 'Photos are worth a quarter of your score. Move the slider to your photo count.', impact: 12, act: go('photos') }); }
@@ -556,17 +564,17 @@ function scoreDescription(d) {
 }
 function scoreReviews(f) {
   const fixes = []; let pts = 0; const r = f.rating, n = f.reviews;
-  if (n === 0) return { pts: 5, fixes: [{ title: 'Get your first 5 reviews fast', why: 'New listings rank low. Offer a 15–20% new-listing discount and ask every guest for a review.', impact: 20, act: go('reviews') }] };
+  if (n === 0) return { pts: 15, isNew: true, fixes: [{ title: 'Get your first 5 reviews fast', why: 'New listings get a short boost in search, then need reviews. Offer a 15–20% new-listing discount and ask every guest for a review.', impact: 10, later: true }] };
   if (r >= 4.9) pts += 15;
-  else if (r >= 4.8) { pts += 12; fixes.push({ title: 'Push your rating above 4.9', why: `At ${r}, you are just below the top tier. Find the one complaint that repeats in recent reviews and fix it.`, impact: 3 }); }
-  else if (r >= 4.7) { pts += 9; fixes.push({ title: 'Fix what guests complain about', why: `A ${r} rating ranks you below most competitors. Look for repeated words (clean, noise, bed, check-in) in reviews.`, impact: 6 }); }
-  else if (r >= 4.5) { pts += 5; fixes.push({ title: 'Your rating is hurting bookings', why: `${r} is below what most guests will book. Cleanliness and accuracy are the fastest path up.`, impact: 10 }); }
+  else if (r >= 4.8) { pts += 12; fixes.push({ title: 'Push your rating above 4.9', later: true, why: `At ${r}, you are just below the top tier. Find the one complaint that repeats in recent reviews and fix it.`, impact: 3 }); }
+  else if (r >= 4.7) { pts += 9; fixes.push({ title: 'Fix what guests complain about', later: true, why: `A ${r} rating ranks you below most competitors. Look for repeated words (clean, noise, bed, check-in) in reviews.`, impact: 6 }); }
+  else if (r >= 4.5) { pts += 5; fixes.push({ title: 'Your rating is hurting bookings', later: true, why: `${r} is below what most guests will book. Cleanliness and accuracy are the fastest path up.`, impact: 10 }); }
   else { pts += 2; fixes.push({ title: r ? 'Your rating is a red flag' : 'Add your rating', why: r ? `At ${r}, many guests filter you out. Deep clean, honest photos, better beds.` : 'Enter your star rating to score this section.', impact: 13, act: go('rating') }); }
   if (n >= 100) pts += 10;
-  else if (n >= 50) { pts += 8; fixes.push({ title: 'Keep the reviews coming', why: `${n} reviews is strong; 100+ puts you among the most trusted listings around you.`, impact: 2 }); }
-  else if (n >= 20) { pts += 6; fixes.push({ title: 'Ask every guest for a review', why: `${n} reviews is decent; 50+ builds much more trust. Message guests the day after checkout.`, impact: 4 }); }
-  else if (n >= 5) { pts += 3; fixes.push({ title: 'Build up your review count', why: `Only ${n} reviews. Request a review after every stay and review guests first.`, impact: 7 }); }
-  else { pts += 1; fixes.push({ title: 'Get more reviews', why: `Only ${n} reviews. A short discount fills the calendar and brings reviews.`, impact: 9 }); }
+  else if (n >= 50) { pts += 8; fixes.push({ title: 'Keep the reviews coming', later: true, why: `${n} reviews is strong; 100+ puts you among the most trusted listings around you.`, impact: 2 }); }
+  else if (n >= 20) { pts += 6; fixes.push({ title: 'Ask every guest for a review', later: true, why: `${n} reviews is decent; 50+ builds much more trust. Message guests the day after checkout.`, impact: 4 }); }
+  else if (n >= 5) { pts += 3; fixes.push({ title: 'Build up your review count', later: true, why: `Only ${n} reviews. Request a review after every stay and review guests first.`, impact: 7 }); }
+  else { pts += 1; fixes.push({ title: 'Get more reviews', later: true, why: `Only ${n} reviews. A short discount fills the calendar and brings reviews.`, impact: 9 }); }
   return { pts, fixes };
 }
 function scoreAmenities(f) {
@@ -580,13 +588,13 @@ function scoreSettings(f) {
   if (f.fast) pts += 3; else fixes.push({ title: 'Reply within an hour', why: 'Response time affects ranking. Use saved replies or an auto-responder.', impact: 3, act: done('fast') });
   if (f.cancel === 'flexible' || f.cancel === 'moderate') pts += 2;
   else fixes.push({ title: 'Soften your cancellation policy', why: 'Strict policies scare guests off. Moderate balances safety and bookings.', impact: 2, act: { radio: 'moderate', label: 'Switch to Moderate ✓' } });
-  if (f.badge) pts += 2; else fixes.push({ title: 'Work towards Superhost / Guest favourite', why: 'The badge lifts clicks in search. It comes from ratings, response rate and zero cancellations.', impact: 2 });
+  if (f.badge) pts += 2; else fixes.push({ later: true, title: 'Work towards Superhost / Guest favourite', why: 'The badge lifts clicks in search. It comes from ratings, response rate and zero cancellations.', impact: 2 });
   return { pts, fixes };
 }
 function score(f) {
   const parts = { title: scoreTitle(f.title), description: scoreDescription(f.desc), photos: scorePhotos(f), reviews: scoreReviews(f), amenities: scoreAmenities(f), settings: scoreSettings(f) };
   const total = Math.round(Object.values(parts).reduce((s, p) => s + p.pts, 0));
-  const fixes = Object.values(parts).flatMap(p => p.fixes).sort((a, b) => b.impact - a.impact);
+  const fixes = Object.entries(parts).flatMap(([cat, p]) => p.fixes.map(x => ({ ...x, cat }))).sort((a, b) => b.impact - a.impact);
   return { total, parts, fixes };
 }
 function gradeFor(s) {
@@ -603,7 +611,11 @@ const toneColor = p => `var(--${{ g: 'good', m: 'mid', b: 'bad' }[tone(p)]})`;
 /* ---------- Render ---------- */
 const C = 2 * Math.PI * 52;
 ['arc', 'ghost'].forEach(id => { $(id).style.strokeDasharray = C; $(id).style.strokeDashoffset = C; });
-let last = null, prevTotal = null, firstScored = false, liveTimer, numAnim;
+let last = null, prevTotal = null, prevGrade = null, firstScored = false, liveTimer, numAnim;
+const BASE_KEY = 'hs_base_v1';
+let baseline = null; try { baseline = JSON.parse(localStorage.getItem(BASE_KEY) || 'null'); } catch {}
+function setBaseline(v) { baseline = v; try { v == null ? localStorage.removeItem(BASE_KEY) : localStorage.setItem(BASE_KEY, JSON.stringify(v)); } catch {} }
+const GRADES = ['F', 'D', 'C', 'B', 'A', 'A+'];
 
 function setArc(id, v) { $(id).style.strokeDashoffset = C * (1 - Math.max(0, Math.min(100, v)) / 100); }
 function animateNumber(to) {
@@ -654,6 +666,9 @@ function render() {
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
   prevTotal = res.total;
+  if (baseline == null) setBaseline(res.total);
+  if (prevGrade && GRADES.indexOf(g) > GRADES.indexOf(prevGrade)) levelUp(g);
+  prevGrade = g;
   $('grade').textContent = g; $('grade').style.background = `color-mix(in srgb, ${toneColor(res.total / 100)} 16%, transparent)`; $('grade').style.color = toneColor(res.total / 100);
   $('verdict').textContent = v; $('verdictSub').textContent = sub;
 
@@ -666,28 +681,38 @@ function render() {
 
   // fixes
   const free = res.fixes.slice(0, 3), rest = res.fixes.slice(3);
-  const gain = Math.round(res.fixes.reduce((s, x) => s + x.impact, 0));
-  $('gain').textContent = res.fixes.length ? `up to +${Math.min(gain, 100 - res.total)} pts` : '';
+  const gain = Math.min(Math.round(res.fixes.filter(x => !x.later).reduce((s, x) => s + x.impact, 0)), 100 - res.total);
+  $('gain').textContent = gain > 0 ? `+${gain} pts you can fix today` : '';
   $('fixes').innerHTML = free.length ? free.map((x, i) => `
     <li class="fix" data-i="${i}" tabindex="-1">
-      <div class="r1"><b>${esc(x.title)}</b><span class="imp num">+${fmt(x.impact)}</span></div>
+      <div class="r1"><b>${esc(x.title)}</b><span class="imp num">+${fmt(x.impact)}${x.later ? ' <i class="slow">takes time</i>' : ''}</span></div>
       <p>${esc(x.why)}</p>
       ${x.act ? `<button class="act" type="button" data-i="${i}">${x.act.label}</button>` : ''}
     </li>`).join('') : '<li class="empty">No fixes left. Your listing is in great shape! 🎉</li>';
   $('locked').hidden = !rest.length;
-  $('lockedN').textContent = `${rest.length} more fix${rest.length === 1 ? '' : 'es'} (+${fmt(rest.reduce((s, x) => s + x.impact, 0))} pts)`;
+  $('lockedN').textContent = `${rest.length} more fix${rest.length === 1 ? '' : 'es'}`;
+  const byCat = {}; rest.forEach(x => { byCat[x.cat] = (byCat[x.cat] || 0) + x.impact; });
+  $('lockedList').innerHTML = CATS.filter(c => byCat[c.key]).map(c => {
+    const n = rest.filter(x => x.cat === c.key).length;
+    return `<li><span>${c.label}</span><span class="lk-n">${n} fix${n === 1 ? '' : 'es'}</span><b class="num">+${fmt(byCat[c.key])}</b></li>`;
+  }).join('');
 
   // mobile bar
   $('mScore').textContent = res.total; $('mGrade').textContent = g;
-  $('mGain').textContent = res.fixes.length ? `+${Math.min(gain, 100 - res.total)} possible` : '';
+  $('mGain').textContent = gain > 0 ? `+${gain} possible` : '';
   $('mbar').classList.add('on'); $('clearTop').hidden = false;
 
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => { $('live').textContent = `Score ${res.total} out of 100, grade ${g}.`; }, 900);
   if (!firstScored) { firstScored = true; track('score-checked'); }
 }
+function levelUp(g) {
+  const ring = document.querySelector('.ring'); ring.classList.remove('lvl'); void ring.offsetWidth; ring.classList.add('lvl');
+  const el = $('delta'); el.textContent = `Grade ${g}!`; el.style.color = 'var(--good)'; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  track('grade-up');
+}
 function renderEmpty() {
-  last = null; prevTotal = null;
+  last = null; prevTotal = null; prevGrade = null;
   setArc('arc', 0); setArc('ghost', 0);
   $('score').textContent = '–'; $('grade').textContent = '?'; $('grade').style.background = ''; $('grade').style.color = '';
   $('verdict').textContent = 'Start with your title'; $('verdictSub').textContent = 'Your score updates live as you fill in your listing.';
@@ -745,7 +770,7 @@ function parseListing(text) {
   const rev = text.match(/(\d[\d,.]*)\s+reviews?/i);
   if (rev) { out.reviews = rev[1].replace(/[,.]/g, ''); found.push(`${out.reviews} reviews`); }
   const ph = text.match(/(\d{1,3})\s+photos/i);
-  if (ph) { out.photos = Math.min(60, +ph[1]); found.push(`${ph[1]} photos`); }
+  if (ph) { out.photos = Math.min(150, +ph[1]); found.push(`${ph[1]} photos`); }
   let am = 0; for (const a of AMENITIES) if (a.re.test(text)) { out['am_' + a.id] = true; am++; }
   if (am) found.push(`${am} amenities`);
   if (/superhost|guest favou?rite/i.test(text)) { out.badge = true; found.push('badge'); }
@@ -788,13 +813,13 @@ function busy(msg) { const el = $('found'); el.className = 'found busy'; el.styl
 function warn(html) { const el = $('found'); el.className = 'found warn'; el.style.display = 'block'; el.innerHTML = html; }
 
 function applyImport(r, via) {
-  undoState = snapshot(); resetForm();
+  undoState = snapshot(); resetForm(); setBaseline(null);
   const out = {};
   if (r.title) out.title = r.title;
   if (r.desc) out.desc = r.desc;
   if (r.rating) out.rating = String(r.rating);
   if (r.reviews != null) out.reviews = String(r.reviews);
-  if (r.photos) out.photos = Math.min(60, r.photos);
+  if (r.photos) out.photos = Math.min(150, r.photos);
   const am = (r.amenities || []).join('\n'); let keyAm = 0;
   AMENITIES.forEach(a => { if (a.re.test(am)) { out['am_' + a.id] = true; keyAm++; } });
   if (r.badge) out.badge = true;
@@ -844,7 +869,7 @@ function runMagic() {
   el.className = 'found';
   const { out, found } = parseListing(text);
   undoState = snapshot();            // what the form held before this paste
-  if (found.length) { resetForm(); apply(out); }   // a fresh paste replaces old values instead of mixing with them
+  if (found.length) { resetForm(); setBaseline(null); apply(out); }   // a fresh paste replaces old values instead of mixing with them
   schedule(); track('magic-paste');
   el.style.display = 'block';
   el.innerHTML = (found.length
@@ -856,7 +881,7 @@ function runMagic() {
 let undoState = null;
 function clearAll() {
   undoState = snapshot();
-  resetForm(); $('paste').value = '';
+  resetForm(); $('paste').value = ''; setBaseline(null);
   try { localStorage.removeItem(DRAFT_KEY); } catch {}
   render();
   const el = $('found'); el.className = 'found'; el.style.display = 'block';
@@ -898,11 +923,11 @@ $('paste').addEventListener('paste', () => setTimeout(runMagic, 30));
 /* ---------- Hero links ---------- */
 $('manual').onclick = () => { $('sec-title').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }); setTimeout(() => $('title').focus({ preventScroll: true }), reduced ? 0 : 400); };
 $('example').onclick = () => {
-  resetForm();
+  resetForm(); setBaseline(null);
   apply({ title: 'Cozy apartment in the city', desc: 'Nice and cozy apartment, fully equipped. Perfect for couples and friends. Close to everything. Wifi available. Contact us for more info!', photos: 12, rating: '4.72', reviews: '18', cancel: 'strict', am_wifi: true, am_kitchen: true, am_tv: true, am_coffee: true, fast: true });
   schedule(); $('panel').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 };
-function resetForm() { $('editor').reset(); $('photos').value = 0; prevTotal = null; }
+function resetForm() { $('editor').reset(); $('photos').value = 0; prevTotal = null; prevGrade = null; }
 $('reset').onclick = clearAll;
 $('clearTop').onclick = clearAll;
 $('mGo').onclick = () => $('fixCard').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
@@ -944,26 +969,51 @@ $('waitForm').addEventListener('submit', async e => {
 
 /* ---------- Share card ---------- */
 const shareUrl = () => `https://${SITE}/?s=${last?.total ?? ''}&ref=share`;
+const shareText = () => baseline != null && last.total > baseline
+  ? `I took my Airbnb listing from ${baseline} to ${last.total}/100 with HostScore. What does yours score?`
+  : `My Airbnb listing scored ${last.total}/100 on HostScore. Can you beat it?`;
 function drawCard(s) {
   const [g, v] = gradeFor(s.total);
+  const improved = baseline != null && s.total > baseline;
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
   const x = c.getContext('2d'); const font = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const bg = x.createLinearGradient(0, 0, 1080, 1350); bg.addColorStop(0, '#2a1f9e'); bg.addColorStop(1, '#7c3aed');
+  const theme = s.total >= 80 ? ['#064e3b', '#10b981'] : s.total >= 55 ? ['#2a1f9e', '#7c3aed'] : ['#7c2d12', '#f97316'];
+  const bg = x.createLinearGradient(0, 0, 1080, 1350); bg.addColorStop(0, theme[0]); bg.addColorStop(1, theme[1]);
   x.fillStyle = bg; x.fillRect(0, 0, 1080, 1350);
+  const pill = (px, py, w, h, rad) => { x.beginPath(); x.moveTo(px + rad, py); x.arcTo(px + w, py, px + w, py + h, rad); x.arcTo(px + w, py + h, px, py + h, rad); x.arcTo(px, py + h, px, py, rad); x.arcTo(px, py, px + w, py, rad); x.closePath(); };
   x.fillStyle = '#fff'; x.textAlign = 'center';
-  x.font = `800 54px ${font}`; x.fillText('HostScore', 540, 140);
-  x.font = `500 44px ${font}`; x.globalAlpha = 0.85; x.fillText('My listing scored', 540, 300); x.globalAlpha = 1;
-  x.lineWidth = 38; x.lineCap = 'round'; x.strokeStyle = 'rgba(255,255,255,.18)';
-  x.beginPath(); x.arc(540, 620, 230, 0, Math.PI * 2); x.stroke();
-  x.strokeStyle = '#fff'; x.beginPath(); x.arc(540, 620, 230, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.total / 100); x.stroke();
-  x.font = `800 230px ${font}`; x.fillText(String(s.total), 540, 700);
-  x.font = `600 42px ${font}`; x.globalAlpha = 0.8; x.fillText('out of 100', 540, 775); x.globalAlpha = 1;
-  const badge = `Grade ${g} · ${v}`;
-  x.font = `700 46px ${font}`; const w = x.measureText(badge).width + 90;
-  x.fillStyle = 'rgba(255,255,255,.16)'; x.beginPath(); x.roundRect(540 - w / 2, 930, w, 96, 48); x.fill();
-  x.fillStyle = '#fff'; x.fillText(badge, 540, 994);
-  x.font = `500 44px ${font}`; x.fillText('Can you beat it?', 540, 1190);
-  x.font = `700 40px ${font}`; x.globalAlpha = 0.9; x.fillText(SITE, 540, 1255);
+  x.font = `800 50px ${font}`; x.fillText('HostScore', 540, 120);
+  x.font = `500 42px ${font}`; x.globalAlpha = 0.85; x.fillText(improved ? 'I upgraded my Airbnb listing' : 'My Airbnb listing scored', 540, 230); x.globalAlpha = 1;
+  // ring
+  const cy = improved ? 500 : 520;
+  x.lineWidth = 34; x.lineCap = 'round'; x.strokeStyle = 'rgba(255,255,255,.18)';
+  x.beginPath(); x.arc(540, cy, 200, 0, Math.PI * 2); x.stroke();
+  if (improved) { x.strokeStyle = 'rgba(255,255,255,.4)'; x.beginPath(); x.arc(540, cy, 200, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * baseline / 100); x.stroke(); }
+  x.strokeStyle = '#fff'; x.beginPath(); x.arc(540, cy, 200, -Math.PI / 2 + (improved ? Math.PI * 2 * baseline / 100 : 0), -Math.PI / 2 + Math.PI * 2 * s.total / 100); x.stroke();
+  if (improved) {
+    x.font = `600 70px ${font}`; x.globalAlpha = 0.6; x.fillText(`${baseline} →`, 540, cy - 40); x.globalAlpha = 1;
+    x.font = `800 170px ${font}`; x.fillText(String(s.total), 540, cy + 110);
+  } else {
+    x.font = `800 200px ${font}`; x.fillText(String(s.total), 540, cy + 60);
+    x.font = `600 38px ${font}`; x.globalAlpha = 0.8; x.fillText('out of 100', 540, cy + 120); x.globalAlpha = 1;
+  }
+  // grade badge
+  const badge = improved ? `+${s.total - baseline} points · Grade ${g}` : `Grade ${g} · ${v}`;
+  x.font = `700 42px ${font}`; const w = x.measureText(badge).width + 80;
+  x.fillStyle = 'rgba(255,255,255,.16)'; pill(540 - w / 2, 765, w, 86, 43); x.fill();
+  x.fillStyle = '#fff'; x.fillText(badge, 540, 822);
+  // category bars
+  const top = 910; x.textAlign = 'left'; x.font = `600 30px ${font}`;
+  CATS.forEach((cat, i) => {
+    const y = top + i * 52, pts = Math.round(s.parts[cat.key].pts), p = pts / cat.max;
+    x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText(cat.label, 150, y + 22);
+    x.fillStyle = 'rgba(255,255,255,.18)'; pill(400, y, 420, 24, 12); x.fill();
+    x.fillStyle = '#fff'; if (p > 0) { pill(400, y, Math.max(24, 420 * p), 24, 12); x.fill(); }
+    x.textAlign = 'right'; x.fillText(`${pts}/${cat.max}`, 930, y + 22); x.textAlign = 'left';
+  });
+  x.textAlign = 'center';
+  x.font = `600 40px ${font}`; x.fillText('Can you beat it? Check yours free:', 540, 1265);
+  x.font = `800 40px ${font}`; x.globalAlpha = 0.95; x.fillText(SITE, 540, 1315);
   return c;
 }
 $('share').onclick = async () => {
@@ -971,13 +1021,13 @@ $('share').onclick = async () => {
   track('share-clicked');
   const blob = await new Promise(r => drawCard(last).toBlob(r, 'image/png'));
   const file = new File([blob], `hostscore-${last.total}.png`, { type: 'image/png' });
-  const text = `My Airbnb listing scored ${last.total}/100 on HostScore. Can you beat it?`;
+  const text = shareText();
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text, url: shareUrl() }); return; } catch {} }
   $('cardPreview').src = URL.createObjectURL(blob); $('shareDlg').showModal();
   $('dl').onclick = () => { const a = document.createElement('a'); a.href = $('cardPreview').src; a.download = file.name; a.click(); };
 };
 $('copyLink').onclick = async () => {
-  try { await navigator.clipboard.writeText(`${'My listing scored ' + last.total + '/100 on HostScore. Can you beat it?'} ${shareUrl()}`); $('copyLink').textContent = 'Link copied ✓'; }
+  try { await navigator.clipboard.writeText(`${shareText()} ${shareUrl()}`); $('copyLink').textContent = 'Link copied ✓'; }
   catch { $('copyLink').textContent = shareUrl(); }
   setTimeout(() => { $('copyLink').textContent = 'Copy link'; }, 2500);
 };
