@@ -515,6 +515,7 @@ function hasInput(f) {
 /* ---------- Scoring (each fix: title, why, impact, act) ---------- */
 const go = id => ({ focus: id, label: 'Go to field →' });
 const done = id => ({ check: id, label: 'Mark as done ✓' });
+const already = id => ({ check: id, label: 'It’s already on ✓' });
 
 function scoreTitle(t) {
   const fixes = []; let pts = 0;
@@ -539,8 +540,8 @@ function scorePhotos(f) {
   else if (n >= 15) { pts = 11; fixes.push({ title: 'Add a few more photos (aim for 20–30)', why: `You have ${n}. Show every room, the view, the street and the neighbourhood.`, impact: 4, act: go('photos') }); }
   else if (n >= 10) { pts = 7; fixes.push({ title: 'Add at least 10 more photos', why: `Only ${n} photos. Top listings show 20–30, covering every room plus details.`, impact: 8, act: go('photos') }); }
   else { pts = 3; fixes.push({ title: n ? 'You need far more photos' : 'Add your photo count', why: n ? `Only ${n} photos. Guests skip listings they can't see.` : 'Photos are worth a quarter of your score. Move the slider to your photo count.', impact: 12, act: go('photos') }); }
-  if (f.pro) pts += 6; else fixes.push({ title: 'Get bright, professional photos', why: 'Photos are the #1 reason guests click. Shoot in daylight, lights on, wide angle, or hire a photographer (~€150).', impact: 6, act: done('pro') });
-  if (f.captions) pts += 4; else fixes.push({ title: 'Caption every photo', why: 'Captions answer questions before guests ask them.', impact: 4, act: done('captions') });
+  if (f.pro) pts += 6; else fixes.push({ title: 'Are your photos bright and professional?', why: 'We can’t judge photo quality from a link. If they aren’t: photos are the #1 reason guests click. Shoot in daylight, lights on, wide angle, or hire a photographer (~€150).', impact: 6, act: { check: 'pro', label: 'They are ✓' } });
+  if (f.captions) pts += 4; else fixes.push({ title: 'Caption every photo', why: 'We can’t see captions from a link. If your photos have none, add them: captions answer questions before guests ask them.', impact: 4, act: { check: 'captions', label: 'Already captioned ✓' } });
   return { pts, fixes };
 }
 function scoreDescription(d) {
@@ -575,7 +576,7 @@ function scoreAmenities(f) {
 }
 function scoreSettings(f) {
   let pts = 0; const fixes = [];
-  if (f.instant) pts += 3; else fixes.push({ title: 'Turn on Instant Book', why: 'Airbnb ranks Instant Book listings higher and many guests filter by it.', impact: 3, act: done('instant') });
+  if (f.instant) pts += 3; else fixes.push({ title: 'Is Instant Book on?', why: 'Airbnb doesn’t show this publicly, so we can’t see it. If it’s off, turn it on: Airbnb ranks Instant Book listings higher and many guests filter by it.', impact: 3, act: already('instant') });
   if (f.fast) pts += 3; else fixes.push({ title: 'Reply within an hour', why: 'Response time affects ranking. Use saved replies or an auto-responder.', impact: 3, act: done('fast') });
   if (f.cancel === 'flexible' || f.cancel === 'moderate') pts += 2;
   else fixes.push({ title: 'Soften your cancellation policy', why: 'Strict policies scare guests off. Moderate balances safety and bookings.', impact: 2, act: { radio: 'moderate', label: 'Switch to Moderate ✓' } });
