@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>HostScore</title>
+<title>HostScore: free Airbnb listing score &amp; fixes</title>
 <meta name="description" content="Score your Airbnb listing live, see exactly what to fix, and watch your score climb. Free, no sign-up.">
 <link rel="canonical" href="https://hostscore-app.github.io/">
 <link rel="icon" type="image/png" href="icon.png">
@@ -24,7 +24,11 @@
 <meta name="theme-color" content="#5b4cf0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"></noscript>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"HostScore","url":"https://hostscore-app.github.io/","description":"Free tool that scores an Airbnb listing from 0 to 100 and lists the fixes that add the most points. No sign-up.","applicationCategory":"BusinessApplication","operatingSystem":"Any","inLanguage":"en","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
+</script>
 <style>
   :root {
     --bg: #f6f5f1; --card: #ffffff; --soft: #f1efe9; --ink: #14141a; --muted: #6b6a75; --line: #e7e5df;
@@ -293,6 +297,17 @@
   #cardPreview { width: 100%; border-radius: 12px; display: block; margin: 8px 0; }
   .err { color: var(--bad); font-size: 13px; margin: 8px 0 0; display: none; }
   footer { color: var(--muted); font-size: 13px; text-align: center; padding: 40px 0 0; }
+  .how { margin-top: 64px; }
+  .how h2 { font-size: clamp(24px, 4vw, 32px); letter-spacing: -0.02em; margin: 0 0 10px; }
+  .how-lead { color: var(--muted); max-width: 720px; margin: 0 0 22px; font-size: 16px; line-height: 1.6; }
+  .how-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .how article { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; }
+  .how h3 { margin: 0 0 8px; font-size: 17px; display: flex; justify-content: space-between; gap: 10px; }
+  .how h3 span { color: var(--brand); font-size: 13px; font-weight: 700; }
+  .how article p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+  .how article b { color: var(--ink); }
+  .how-grades { margin: 16px 0 0; color: var(--muted); font-size: 14px; }
+  @media (max-width: 380px) { .how-grid { grid-template-columns: 1fr; } }
 
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
@@ -439,6 +454,38 @@
       <button class="btn block" id="share" type="button">Share my score &amp; challenge a host</button>
     </aside>
   </div>
+
+  <section class="how" id="how" aria-labelledby="howTitle">
+    <h2 id="howTitle">How the score works</h2>
+    <p class="how-lead">HostScore checks the six things guests see before they book and gives each a share of 100 points. It is our estimate from common ranking factors, not Airbnb's own algorithm, and every fix shows how many points it adds.</p>
+    <div class="how-grid">
+      <article>
+        <h3>Photos <span class="num">25 pts</span></h3>
+        <p>Guests decide from photos first. Aim for <b>20 or more</b>, covering every room, the view and the street. Bright daylight shots with the lights on look bigger and cleaner, and a short caption on each photo answers questions before guests ask.</p>
+      </article>
+      <article>
+        <h3>Reviews <span class="num">25 pts</span></h3>
+        <p>A rating of <b>4.9 or higher</b> puts you in the top tier; below 4.5 many guests filter you out. Review count builds trust too, from 20 up to 100+. A new listing with no reviews yet isn't punished: ask every guest for a review after checkout.</p>
+      </article>
+      <article>
+        <h3>Title <span class="num">15 pts</span></h3>
+        <p>Keep it between <b>30 and 50 characters</b> so it isn't cut off, and lead with something concrete: sea view, balcony, central, 5 min to the old town. "Cozy apartment" tells guests nothing. No ALL CAPS, no "!!!".</p>
+      </article>
+      <article>
+        <h3>Description <span class="num">15 pts</span></h3>
+        <p>Write <b>120–400 words</b> that cover the location and how to get around, every bed and who it suits, how check-in works, and your Wi-Fi speed (for example "100 Mbps fibre"). Those are the questions guests message hosts about most.</p>
+      </article>
+      <article>
+        <h3>Amenities <span class="num">10 pts</span></h3>
+        <p>The filters guests use most: Wi-Fi and air conditioning, then kitchen, washer, a workspace, self check-in and parking, plus a coffee maker and a TV. If you have them, make sure they're ticked in your listing.</p>
+      </article>
+      <article>
+        <h3>Booking settings <span class="num">10 pts</span></h3>
+        <p>Instant Book, replying within an hour, a flexible or moderate cancellation policy, and a Superhost or Guest favourite badge. Airbnb doesn't show some of these publicly, so HostScore asks you instead of guessing.</p>
+      </article>
+    </div>
+    <p class="how-grades"><b>Grades:</b> A+ 90 and up · A 80 · B 70 · C 55 · D 40 · F below 40.</p>
+  </section>
 
   <footer>HostScore is an independent tool and is not affiliated with Airbnb or Booking.com. Scores are estimates based on common ranking factors. · <button class="link" type="button" data-privacy style="font-size:inherit;color:inherit;text-decoration:underline">Privacy</button></footer>
 </div>
