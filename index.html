@@ -53,6 +53,15 @@
   .found.busy { background: var(--brand-soft); }
   .spin { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; vertical-align: -2px; margin-right: 8px; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  dialog.legal { max-width: 620px; max-height: 85vh; overflow-y: auto; }
+  dialog.legal h4 { margin: 18px 0 6px; font-size: 15px; }
+  dialog.legal p, dialog.legal li { font-size: 14px; color: var(--muted); line-height: 1.55; }
+  dialog.legal p { margin: 0 0 8px; }
+  dialog.legal ul { padding-left: 18px; margin: 0 0 8px; display: grid; gap: 8px; }
+  dialog.legal b { color: var(--ink); }
+  dialog.legal a { color: var(--brand); }
+  dialog.legal .upd { font-size: 13px; margin-bottom: 4px; }
+  dialog.legal .btn { margin-top: 12px; }
   .bm-steps { padding-left: 20px; margin: 0 0 12px; display: grid; gap: 12px; font-size: 15px; }
   .bm-steps small { color: var(--muted); }
   .bm-btn { display: inline-block; margin: 8px 0 4px; padding: 10px 16px; border-radius: 10px; background: var(--brand); color: var(--brand-ink); font-weight: 700; text-decoration: none; cursor: grab; }
@@ -376,13 +385,35 @@
     </aside>
   </div>
 
-  <footer>HostScore is an independent tool and is not affiliated with Airbnb or Booking.com. Scores are estimates based on common ranking factors.</footer>
+  <footer>HostScore is an independent tool and is not affiliated with Airbnb or Booking.com. Scores are estimates based on common ranking factors. · <button class="link" type="button" data-privacy style="font-size:inherit;color:inherit;text-decoration:underline">Privacy</button></footer>
 </div>
 
 <div class="mbar" id="mbar">
   <b id="mScore" class="num">–</b><span class="g" id="mGrade">?</span><span id="mGain" class="num" style="font-size:13px;opacity:.8"></span>
   <button class="btn" id="mGo" type="button">See fixes</button>
 </div>
+
+<dialog id="privacyDlg" class="legal" aria-labelledby="privacyTitle">
+  <h3 id="privacyTitle">Privacy policy</h3>
+  <p class="upd">Last updated: 15 December 2026</p>
+  <h4>Who we are</h4>
+  <p>HostScore (hostscore-app.github.io) is an independent tool for short-term rental hosts. It is not affiliated with Airbnb or Booking.com. Questions about your data: <a class="contact-email" href="#"></a>.</p>
+  <h4>What we collect, and why</h4>
+  <ul>
+    <li><b>Your listing link.</b> When you paste an Airbnb link, our server (hosted by Cloudflare) reads that public listing page and sends the details back to your browser. We keep the result for up to 1 hour so repeat requests are fast, then it is gone. We don't keep a list of the links people check.</li>
+    <li><b>What you type into the score form</b> stays in your browser. It is saved on your device so your draft is still there next time; "Clear all" deletes it.</li>
+    <li><b>Your email, only if you join the waitlist.</b> We store your email together with your score so we can tell you when full reports launch. This is processed by Formspree. We keep it until launch or until you ask us to delete it, and we never sell or share it.</li>
+    <li><b>Anonymous usage statistics</b> (page views, which buttons are used, where visitors came from) through GoatCounter. No cookies, no tracking across sites, and nothing that identifies you.</li>
+    <li><b>The 1-click button</b> reads the Airbnb page you are on, in your own browser, and opens HostScore with the details. Nothing goes to our server.</li>
+  </ul>
+  <h4>Legal basis</h4>
+  <p>Your consent for the waitlist (you can withdraw it at any time) and our legitimate interest in running and improving the tool for the anonymous statistics.</p>
+  <h4>Who processes data for us</h4>
+  <p>GitHub (website hosting), Cloudflare (listing import server), Formspree (waitlist emails) and GoatCounter (anonymous statistics). Some of them are based outside the EU and use standard contractual safeguards.</p>
+  <h4>Your rights</h4>
+  <p>Under the GDPR you can ask to see, correct or delete your data, or object to how we use it. Email <a class="contact-email" href="#"></a> and we'll reply within 30 days. You can also complain to the Hellenic Data Protection Authority (dpa.gr).</p>
+  <button class="btn block" type="button" id="privacyClose">Close</button>
+</dialog>
 
 <dialog id="bmDlg">
   <h3>The 1-click HostScore button</h3>
@@ -410,7 +441,7 @@
 <dialog id="payDlg">
   <div id="payAsk">
     <h3>Full reports are almost here</h3>
-    <p>Leave your email and we'll send you your full report the day it launches, at 50% off.</p>
+    <p>Leave your email and we'll send you your full report the day it launches, at 50% off. We only use it for that. <button class="link" type="button" data-privacy style="font-size:inherit">Privacy</button></p>
     <form id="waitForm">
       <input class="input" type="email" id="email" required placeholder="you@example.com" autocomplete="email" aria-label="Email">
       <p class="err" id="waitErr">Something went wrong. Please try again.</p>
@@ -426,6 +457,7 @@
 
 <script>
 const SITE = 'hostscore-app.github.io';
+const CONTACT_EMAIL = 'shimoncamooun@gmail.com'; // the privacy contact shown in the policy
 const FORM_URL = 'https://formspree.io/f/xoewwbgj'; // waitlist emails go to the Formspree dashboard
 const DRAFT_KEY = 'hs_draft_v2';
 const AMENITIES = [
@@ -749,7 +781,7 @@ function hsExtract(d) {
     badge: /"isSuperhost":true/.test(s) || gf, fast: s.indexOf('within an hour') > -1,
   };
 }
-const IMPORT_API = 'https://hostscore-import.shimon-cdc.workers.dev'; // Cloudflare Worker (worker.js)
+const IMPORT_API = 'https://hostscore-import.hostscore-app.workers.dev'; // Cloudflare Worker (worker.js)
 
 function busy(msg) { const el = $('found'); el.className = 'found busy'; el.style.display = 'block'; el.innerHTML = `<span class="spin" aria-hidden="true"></span>${msg}`; }
 function warn(html) { const el = $('found'); el.className = 'found warn'; el.style.display = 'block'; el.innerHTML = html; }
@@ -949,6 +981,12 @@ $('closeShare').onclick = () => $('shareDlg').close();
 loadDraft();
 render();
 importFromHash();
+
+/* ---------- Privacy policy ---------- */
+document.querySelectorAll('.contact-email').forEach(a => { a.textContent = CONTACT_EMAIL; a.href = 'mailto:' + CONTACT_EMAIL; });
+document.addEventListener('click', e => { if (e.target.closest('[data-privacy]')) { e.preventDefault(); $('privacyDlg').showModal(); } });
+$('privacyClose').onclick = () => $('privacyDlg').close();
+if (location.hash === '#privacy') $('privacyDlg').showModal();
 </script>
 <script data-goatcounter="https://hostscore.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
