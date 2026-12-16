@@ -515,7 +515,14 @@ const DESC_CHECKS = [
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Funnel events (GoatCounter). Numbered by step so they sort in order on the dashboard:
+// 1 land · 2 listing in · 3 first score · 4 act on a fix · 5 share · 6 waitlist · x other
 const track = name => { try { window.goatcounter?.count({ path: name, title: name, event: true }); } catch {} };
+const tracked = new Set();
+const trackOnce = name => { if (!tracked.has(name)) { tracked.add(name); track(name); } };
+let userActed = false;   // true once the visitor does something; a draft restored on page load is not a new score
+let listingVia = 'manual';
+const ref = new URLSearchParams(location.search).get('ref') || '';
 const fmt = n => +(+n).toFixed(1);
 
 $('amenities').innerHTML = AMENITIES.map(a =>
@@ -627,7 +634,7 @@ const toneColor = p => `var(--${{ g: 'good', m: 'mid', b: 'bad' }[tone(p)]})`;
 /* ---------- Render ---------- */
 const C = 2 * Math.PI * 52;
 ['arc', 'ghost'].forEach(id => { $(id).style.strokeDasharray = C; $(id).style.strokeDashoffset = C; });
-let last = null, prevTotal = null, prevGrade = null, firstScored = false, liveTimer, numAnim;
+let last = null, prevTotal = null, prevGrade = null, liveTimer, numAnim;
 const BASE_KEY = 'hs_base_v1';
 let baseline = null; try { baseline = JSON.parse(localStorage.getItem(BASE_KEY) || 'null'); } catch {}
 function setBaseline(v) { baseline = v; try { v == null ? localStorage.removeItem(BASE_KEY) : localStorage.setItem(BASE_KEY, JSON.stringify(v)); } catch {} }
@@ -723,12 +730,12 @@ function render() {
 
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => { $('live').textContent = `Score ${res.total} out of 100, grade ${g}.`; }, 900);
-  if (!firstScored) { firstScored = true; track('score-checked'); }
+  if (userActed) trackOnce('3-score-first');
 }
 function levelUp(g) {
   const ring = document.querySelector('.ring'); ring.classList.remove('lvl'); void ring.offsetWidth; ring.classList.add('lvl');
   const el = $('delta'); el.textContent = `Grade ${g}!`; el.style.color = 'var(--good)'; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
-  track('grade-up');
+  track('4-grade-up');
 }
 function renderEmpty() {
   last = null; prevTotal = null; prevGrade = null;
@@ -744,7 +751,7 @@ function renderEmpty() {
 /* ---------- Live updates + draft ---------- */
 let raf;
 function schedule() { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { render(); saveDraft(); }); }
-$('editor').addEventListener('input', schedule);
+$('editor').addEventListener('input', () => { if (!userActed) { userActed = true; listingVia = 'manual'; trackOnce('2-manual-start'); } schedule(); });
 $('editor').addEventListener('change', schedule);
 
 function snapshot() {
@@ -770,8 +777,9 @@ $('fixes').addEventListener('focusout', () => last && setArc('ghost', last.total
 $('fixes').addEventListener('click', e => {
   const b = e.target.closest('.act'); if (!b || !last) return;
   const x = last.fixes[+b.dataset.i]; if (!x?.act) return;
-  if (x.act.check) { $(x.act.check).checked = true; fixJustApplied = true; schedule(); track('fix-applied'); }
-  else if (x.act.radio) { document.querySelector(`input[name=cancel][value="${x.act.radio}"]`).checked = true; fixJustApplied = true; schedule(); track('fix-applied'); }
+  if (x.act.check || x.act.radio) { trackOnce('4-fix-first'); track('4-fix-applied'); }
+  if (x.act.check) { $(x.act.check).checked = true; fixJustApplied = true; schedule(); }
+  else if (x.act.radio) { document.querySelector(`input[name=cancel][value="${x.act.radio}"]`).checked = true; fixJustApplied = true; schedule(); }
   else if (x.act.focus) { const el = $(x.act.focus); el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' }); setTimeout(() => el.focus({ preventScroll: true }), reduced ? 0 : 350); }
 });
 
@@ -843,7 +851,7 @@ function applyImport(r, via) {
   AMENITIES.forEach(a => { if (a.re.test(am)) { out['am_' + a.id] = true; keyAm++; } });
   if (r.badge) out.badge = true;
   if (r.fast) out.fast = true;
-  apply(out); startFromForm(); schedule(); track('import-' + via);
+  userActed = true; listingVia = via; apply(out); startFromForm(); schedule(); track('2-import-' + via);
   const words = (r.desc || '').split(/\s+/).filter(Boolean).length;
   const bits = [r.title && `“${esc(r.title)}”`, words && `${words}-word description`, r.rating && `★ ${r.rating}`, r.reviews != null && `${r.reviews} reviews`, r.photos && `${r.photos} photos`, `${keyAm} of ${AMENITIES.length} key amenities`].filter(Boolean);
   const el = $('found'); el.className = 'found'; el.style.display = 'block';
@@ -852,7 +860,10 @@ function applyImport(r, via) {
   $('panel').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 }
 
+let importing = false;
 async function importFromLink(id, shortUrl) {
+  if (importing) return;
+  importing = true;
   busy('Reading your listing on Airbnb…');
   try {
     if (!IMPORT_API) throw new Error('no server');
@@ -863,9 +874,10 @@ async function importFromLink(id, shortUrl) {
     $('paste').value = '';
     applyImport(r, 'link');
   } catch {
-    track('import-link-failed');
+    track('2-import-failed');
     warn(`<b>We couldn't read that listing right now.</b> Two quick alternatives:<div class="found-actions"><button class="link" type="button" data-do="bm">⚡ Use the 1-click button (computer)</button></div>Or open your listing, press <span class="kbd">⌘A</span> then <span class="kbd">⌘C</span>, and paste the page here.`);
   }
+  finally { importing = false; }
 }
 
 function runMagic() {
@@ -882,14 +894,14 @@ function runMagic() {
     warn(/booking\./i.test(text)
       ? `<b>Booking.com links can't be read yet.</b> Open your listing, press <span class="kbd">⌘A</span> then <span class="kbd">⌘C</span>, and paste the whole page here. Or fill in the fields below.`
       : `<b>That doesn't look like an Airbnb listing link.</b> It should look like <b style="color:inherit">airbnb.com/rooms/12345678</b>. In the Airbnb app, tap Share → Copy link.`);
-    $('paste').value = ''; track('magic-paste-link');
+    $('paste').value = ''; track('2-paste-not-airbnb');
     return;
   }
   el.className = 'found';
   const { out, found } = parseListing(text);
   undoState = snapshot();            // what the form held before this paste
   if (found.length) { resetForm(); apply(out); startFromForm(); }   // a fresh paste replaces old values instead of mixing with them
-  schedule(); track('magic-paste');
+  if (found.length) { userActed = true; listingVia = 'paste'; } schedule(); track('2-import-paste');
   el.style.display = 'block';
   el.innerHTML = (found.length
     ? `<b>Found ${found.length} details:</b> ${esc(found.join(', '))}. Check the fields below and fill in anything missing.`
@@ -907,7 +919,7 @@ function clearAll() {
   el.innerHTML = `<b>Everything cleared.</b> Paste a listing or fill in the fields to start again.<div class="found-actions"><button class="link" type="button" data-do="undo">↶ Undo</button></div>`;
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   setTimeout(() => $('paste').focus({ preventScroll: true }), reduced ? 0 : 350);
-  track('clear-all');
+  track('x-clear-all');
 }
 function undo() {
   if (!undoState) return;
@@ -927,7 +939,7 @@ $('found').addEventListener('click', e => {
 const bmCode = `(function(){var e=document.getElementById('data-deferred-state-0');if(!e||!/airbnb\\./.test(location.hostname)){alert('Open your Airbnb listing page first, then click HostScore.');return;}var r=(${hsExtract.toString()})(JSON.parse(e.textContent));window.open('https://${SITE}/#import='+encodeURIComponent(JSON.stringify(r)),'_blank');})()`;
 $('bmLink').href = 'javascript:' + encodeURIComponent(bmCode);
 $('bmLink').addEventListener('click', e => { e.preventDefault(); $('bmLink').textContent = '↑ Drag me to the bookmarks bar'; setTimeout(() => { $('bmLink').textContent = '✨ HostScore'; }, 2200); });
-function openBm() { $('bmDlg').showModal(); track('bookmark-opened'); }
+function openBm() { $('bmDlg').showModal(); track('x-bookmark-open'); }
 $('bmOpen').onclick = openBm;
 $('bmClose').onclick = () => $('bmDlg').close();
 function importFromHash() {
@@ -944,7 +956,7 @@ $('manual').onclick = () => { $('sec-title').scrollIntoView({ behavior: reduced 
 $('example').onclick = () => {
   resetForm();
   apply({ title: 'Cozy apartment in the city', desc: 'Nice and cozy apartment, fully equipped. Perfect for couples and friends. Close to everything. Wifi available. Contact us for more info!', photos: 12, rating: '4.72', reviews: '18', cancel: 'strict', am_wifi: true, am_kitchen: true, am_tv: true, am_coffee: true, fast: true });
-  startFromForm(); schedule(); $('panel').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  userActed = true; listingVia = 'example'; track('2-import-example'); startFromForm(); schedule(); $('panel').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 };
 function resetForm() { $('editor').reset(); $('photos').value = 0; prevTotal = null; prevGrade = null; }
 $('reset').onclick = clearAll;
@@ -964,12 +976,12 @@ const challenge = parseInt(params.get('s'));
 if (challenge >= 0 && challenge <= 100) {
   $('challenge').style.display = 'block';
   $('challenge').innerHTML = `A host challenged you: their listing scored <b>${challenge}/100</b>. Can you beat it?`;
-  track('challenge-landing');
+  track('1-land-challenge');
 }
 
 /* ---------- Paywall / waitlist ---------- */
 let paySource = 'unlock';
-$('unlock').onclick = () => { paySource = 'unlock'; $('payAsk').hidden = false; $('payDone').hidden = true; $('payDlg').showModal(); track('unlock-clicked'); };
+$('unlock').onclick = () => { paySource = 'unlock'; $('payAsk').hidden = false; $('payDone').hidden = true; $('payDlg').showModal(); track('6-waitlist-open'); };
 $('closePay').onclick = () => $('payDlg').close();
 $('closeDone').onclick = () => $('payDlg').close();
 $('waitForm').addEventListener('submit', async e => {
@@ -978,11 +990,11 @@ $('waitForm').addEventListener('submit', async e => {
   try {
     const r = await fetch(FORM_URL, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ email: $('email').value.trim(), score: last?.total, fixes: last?.fixes.length, source: paySource, _subject: 'HostScore waitlist signup' }),
+      body: JSON.stringify({ email: $('email').value.trim(), score: last?.total, start_score: baseline, fixes: last?.fixes.length, button: paySource, listing_via: listingVia, ref, challenge: isNaN(challenge) ? '' : challenge, _subject: 'HostScore waitlist signup' }),
     });
     if (!r.ok) throw new Error(r.status);
-    $('payAsk').hidden = true; $('payDone').hidden = false; track('waitlist-signup');
-  } catch { $('waitErr').style.display = 'block'; }
+    $('payAsk').hidden = true; $('payDone').hidden = false; track('6-waitlist-signup');
+  } catch { $('waitErr').style.display = 'block'; track('6-waitlist-error'); }
   finally { $('waitBtn').disabled = false; $('waitBtn').textContent = 'Notify me'; }
 });
 
@@ -1037,16 +1049,18 @@ function drawCard(s) {
 }
 $('share').onclick = async () => {
   if (!last) { $('manual').click(); return; }
-  track('share-clicked');
+  track('5-share-open');
+  try { await Promise.race([document.fonts.load('800 50px Inter'), new Promise(r => setTimeout(r, 1500))]); } catch {}
   const blob = await new Promise(r => drawCard(last).toBlob(r, 'image/png'));
   const file = new File([blob], `hostscore-${last.total}.png`, { type: 'image/png' });
   const text = shareText();
-  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text, url: shareUrl() }); return; } catch {} }
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text, url: shareUrl() }); track('5-share-native'); return; } catch {} }
   $('cardPreview').src = URL.createObjectURL(blob); $('shareDlg').showModal();
-  $('dl').onclick = () => { const a = document.createElement('a'); a.href = $('cardPreview').src; a.download = file.name; a.click(); };
+  $('dl').onclick = () => { const a = document.createElement('a'); a.href = $('cardPreview').src; a.download = file.name; a.click(); track('5-share-download'); };
 };
 $('copyLink').onclick = async () => {
-  try { await navigator.clipboard.writeText(`${shareText()} ${shareUrl()}`); $('copyLink').textContent = 'Link copied ✓'; }
+  if (!last) return;
+  try { await navigator.clipboard.writeText(`${shareText()} ${shareUrl()}`); $('copyLink').textContent = 'Link copied ✓'; track('5-share-copy'); }
   catch { $('copyLink').textContent = shareUrl(); }
   setTimeout(() => { $('copyLink').textContent = 'Copy link'; }, 2500);
 };
