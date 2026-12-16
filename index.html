@@ -153,6 +153,15 @@
   .meter .fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--brand); border-radius: 99px; transition: width .2s, background .2s; }
   .meta { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .tsug { margin-top: 14px; padding: 12px; border-radius: var(--r-sm); background: var(--brand-soft); }
+  .tsug-h { margin: 0 0 8px; font-weight: 700; font-size: 14px; }
+  .tsug-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; background: var(--card); }
+  .tsug-t { font-weight: 600; font-size: 14px; grid-column: 1; }
+  .tsug-m { grid-column: 1; font-size: 12px; color: var(--muted); }
+  .tsug-m b { color: var(--good); }
+  .tsug-row .act { grid-column: 2; grid-row: 1 / span 2; font: inherit; font-size: 13px; font-weight: 700; color: var(--brand-ink); background: var(--brand); border: 0; border-radius: 99px; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+  .tsug-row .act:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .tsug-n { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
   .chip { font-size: 13px; padding: 5px 10px; border-radius: 99px; background: var(--soft); color: var(--muted); display: inline-flex; gap: 6px; align-items: center; transition: background .2s, color .2s; }
   .chip.on { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); font-weight: 600; }
   .chip.on::before { content: "✓"; }
@@ -299,8 +308,8 @@
 
   <section class="hero">
     <div class="eyebrow">For Airbnb hosts</div>
-    <h1>Your listing score, <em>live</em>.</h1>
-    <p class="lead">Paste your Airbnb link and get your full score in seconds. Every fix shows exactly how many points it's worth.</p>
+    <h1>Why guests <em>skip</em> your Airbnb listing.</h1>
+    <p class="lead">Paste your link. In seconds you get a free score and the fixes that bring more bookings, each with the points it's worth.</p>
 
     <div class="magic">
       <label class="sr" for="paste">Your Airbnb listing link</label>
@@ -323,6 +332,7 @@
         <div class="meter" aria-hidden="true"><div class="zone"></div><div class="fill" id="tmeter"></div></div>
         <div class="meta"><span id="tlen" class="num">0 characters</span><span>Sweet spot: 30–50 · Airbnb cuts at 50</span></div>
         <div class="chips" id="tchips"></div>
+        <div class="tsug" id="tsug" hidden></div>
       </section>
 
       <section class="card" id="sec-desc">
@@ -688,7 +698,84 @@ function animateNumber(to) {
   numAnim = requestAnimationFrame(step);
 }
 
+/* ---------- Title suggestions (no AI: built only from facts already in the listing) ---------- */
+const NUMS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+const cap = w => w.replace(/\b\w/g, c => c.toUpperCase());
+function listingFacts(f) {
+  const text = `${f.title}\n${f.desc}`;
+  const facts = { feats: [] };
+  const br = text.match(/\b(one|two|three|four|five|six|[1-6])[-\s]+(?:[a-z]+\s+){0,2}?(?:bed ?rooms?|br)\b/i);
+  if (br) facts.size = `${NUMS[br[1].toLowerCase()] || br[1]}BR`;
+  else if (/\bstudio\b/i.test(text)) facts.size = 'Studio';
+  const types = {}; for (const m of text.matchAll(/\b(apartment|flat|house|villa|loft|suite|penthouse|cottage|cabin)\b/gi)) types[m[1].toLowerCase()] = (types[m[1].toLowerCase()] || 0) + 1;
+  const type = Object.entries(types).sort((p, q) => q[1] - p[1])[0]?.[0];
+  facts.type = type ? cap(type) : '';
+  facts.central = /\b(central|city cent(?:er|re)|heart of)\b/i.test(text);
+  const near = text.match(/\b(\d{1,3})\s*(m|meters?|metres?|min(?:ute)?s?)\b(?:\s+walk)?\s+(?:from|to)\s+(?:the\s+)?([A-Z][\w'’-]+(?:\s[A-Z][\w'’-]+)?)/);
+  if (near) facts.near = `${near[1]}${/^m(et|$)/i.test(near[2]) ? 'm' : ' min'} to ${near[3].replace(/\s+Station$/, '')}`;
+  const cities = {};
+  for (const m of text.matchAll(/\b(?:in|of|to|from|near|central|downtown)\s+(?:the\s+)?(?:heart of\s+)?([A-Z][a-z]{3,})(?:[’']s)?\b(?!\s+(?:Metro|Station|University|Stadium|Airport|Square|Street|Avenue))/g))
+    if (!/^(Central|Center|Centre|City|The|Our|This|Airbnb|Metro|Station|University|Stadium)$/.test(m[1])) cities[m[1]] = (cities[m[1]] || 0) + 1;
+  facts.city = Object.entries(cities).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  const add = (re, label) => { if (re.test(text) && !facts.feats.includes(label)) facts.feats.push(label); };
+  add(/\bsea[- ]?views?\b/i, 'Sea View');
+  const lv = text.match(/\b(acropolis|castle|mountain|lake|river) views?\b/i);
+  if (lv) facts.feats.push(cap(lv[1].toLowerCase()) + ' View');
+  add(/\brooftop\b/i, 'Rooftop');
+  add(/\b(private )?pool\b/i, 'Pool');
+  add(/\b(jacuzzi|hot tub)\b/i, 'Hot Tub');
+  add(/\bterrace\b/i, 'Terrace');
+  add(/\bbalcon(y|ies)\b/i, 'Balcony');
+  add(/\bcity views?\b|\bopen (?:city )?views?\b/i, 'City View');
+  add(/\bgarden\b/i, 'Garden');
+  add(/\bfireplace\b/i, 'Fireplace');
+  const mbps = text.match(/\b(\d{2,4})\s*mbps\b/i);
+  if (mbps) facts.feats.push(`${mbps[1]}Mbps Wi-Fi`);
+  if (/\bfree parking\b/i.test(text)) facts.feats.push('Free Parking'); else if (f.amenities.parking) facts.feats.push('Parking');
+  if (f.amenities.workspace || /\bworkspace\b/i.test(text)) facts.feats.push('Workspace');
+  if (/\b(newly renovated|brand new)\b/i.test(text)) facts.feats.push('Renovated');
+  return facts;
+}
+function titleSuggestions(f) {
+  const x = listingFacts(f), [a, b] = x.feats;
+  const unit = [x.size, x.size === 'Studio' ? '' : x.type].filter(Boolean).join(' ') || x.type;
+  const where = x.near || ((x.central ? 'Central ' : '') + x.city).trim();
+  const isView = /View$/.test(a || '');
+  const raw = [
+    a && unit && where && (isView ? `${a} ${unit} · ${where}` : `${unit} with ${a} · ${where}`),
+    a && unit && `${x.central ? 'Central ' : ''}${unit} with ${a}${b ? ` & ${b}` : ''}`,
+    a && unit && x.near && `${unit} · ${a} · ${x.near}`,
+    unit && x.city && a && `${unit} in ${x.central ? 'Central ' : ''}${x.city} · ${a}`,
+  ].filter(Boolean).map(t => t.replace(/\s+/g, ' ').trim());
+  const cur = scoreTitle(f.title).pts;
+  const seen = new Set();
+  return raw.filter(t => t.length >= 25 && t.length <= 50 && t.toLowerCase() !== f.title.toLowerCase() && !seen.has(t) && seen.add(t))
+    .map(t => ({ t, pts: scoreTitle(t).pts }))
+    .filter(s => s.pts > cur || (cur < 15 && s.pts >= cur))
+    .sort((p, q) => q.pts - p.pts || Math.abs(p.t.length - 42) - Math.abs(q.t.length - 42))
+    .slice(0, 3);
+}
+function renderSuggestions(f) {
+  const box = $('tsug');
+  const sug = (f.title || f.desc) && scoreTitle(f.title).pts < 15 ? titleSuggestions(f) : [];
+  if (!sug.length) { box.hidden = true; return; }
+  const cur = scoreTitle(f.title).pts;
+  box.hidden = false;
+  box.innerHTML = `<p class="tsug-h">Title ideas from your own listing</p>` + sug.map((s, i) => `
+    <div class="tsug-row"><span class="tsug-t">${esc(s.t)}</span><span class="tsug-m num">${s.t.length} chars · ${s.pts}/15${s.pts > cur ? ` <b>+${s.pts - cur}</b>` : ''}</span>
+    <button class="act" type="button" data-sug="${i}">Use this</button></div>`).join('')
+    + `<p class="tsug-n">Built only from what your listing already says. Check it's accurate before you change it on Airbnb.</p>`;
+  box._sug = sug;
+}
+$('tsug')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-sug]'); if (!b) return;
+  const s = $('tsug')._sug?.[+b.dataset.sug]; if (!s) return;
+  $('title').value = s.t; fixJustApplied = true; userActed = true;
+  trackOnce('4-fix-first'); track('4-title-suggestion-used'); schedule();
+});
+
 function renderHelpers(f) {
+  renderSuggestions(f);
   const len = f.title.length;
   $('tlen').textContent = `${len} character${len === 1 ? '' : 's'}${len > 50 ? ` · ${len - 50} cut off in search` : ''}`;
   $('tmeter').style.width = Math.min(100, len / 60 * 100) + '%';
