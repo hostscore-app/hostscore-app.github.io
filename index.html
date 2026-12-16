@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>HostScore</title>
-<meta name="description" content="Score your Airbnb or Booking listing live, see exactly what to fix, and watch your score climb. Free, no sign-up.">
+<meta name="description" content="Score your Airbnb listing live, see exactly what to fix, and watch your score climb. Free, no sign-up.">
 <meta property="og:title" content="HostScore: how good is your Airbnb listing?">
 <meta property="og:description" content="Live listing score with the fixes that bring more bookings. Free, no sign-up.">
 <meta name="theme-color" content="#5b4cf0">
@@ -196,6 +196,7 @@
   .grade { display: inline-grid; place-items: center; min-width: 40px; height: 32px; padding: 0 10px; border-radius: 10px; font-weight: 800; background: var(--soft); color: var(--muted); font-size: 17px; }
   .verdict h3 { margin: 8px 0 2px; font-size: 19px; letter-spacing: -0.015em; }
   .verdict p { margin: 0; color: var(--muted); font-size: 14px; }
+  .est { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
   .bars { display: grid; gap: 9px; margin-top: 18px; }
   .brow { display: grid; grid-template-columns: 88px 1fr 46px; gap: 10px; align-items: center; font-size: 13px; }
   .brow .t { height: 6px; border-radius: 99px; background: var(--soft); overflow: hidden; }
@@ -258,7 +259,7 @@
 <body>
 <div class="top"><div class="in">
   <div class="logo"><i aria-hidden="true"></i>HostScore</div>
-  <div class="trust"><span>Free</span><span>No sign-up</span><span>Nothing stored</span></div>
+  <div class="trust"><span>Free</span><span>No sign-up</span><span>No tracking cookies</span></div>
   <button class="btn ghost sm" id="clearTop" type="button" hidden>✕ Clear all</button>
 </div></div>
 
@@ -266,7 +267,7 @@
   <div class="challenge" id="challenge" role="status"></div>
 
   <section class="hero">
-    <div class="eyebrow">For Airbnb &amp; Booking.com hosts</div>
+    <div class="eyebrow">For Airbnb hosts</div>
     <h1>Your listing score, <em>live</em>.</h1>
     <p class="lead">Paste your Airbnb link and get your full score in seconds. Every fix shows exactly how many points it's worth.</p>
 
@@ -274,7 +275,7 @@
       <label class="sr" for="paste">Your Airbnb listing link</label>
       <textarea id="paste" placeholder="✨ Paste your Airbnb listing link, e.g. airbnb.com/rooms/12345678"></textarea>
       <div class="bar">
-        <small>Reads your public listing: title, description, every amenity, photos and reviews. Nothing is stored.</small>
+        <small>Reads your public listing: title, description, every amenity, photos and reviews. Your draft stays in your browser.</small>
         <button class="btn" id="analyze" type="button">Score my listing</button>
       </div>
     </div>
@@ -367,6 +368,7 @@
           </div>
         </div>
         <div class="bars" id="bars"></div>
+        <p class="est">Our estimate from common ranking factors, not Airbnb's own algorithm.</p>
         <div class="sr" aria-live="polite" id="live"></div>
       </div>
 
@@ -616,6 +618,8 @@ const BASE_KEY = 'hs_base_v1';
 let baseline = null; try { baseline = JSON.parse(localStorage.getItem(BASE_KEY) || 'null'); } catch {}
 function setBaseline(v) { baseline = v; try { v == null ? localStorage.removeItem(BASE_KEY) : localStorage.setItem(BASE_KEY, JSON.stringify(v)); } catch {} }
 const GRADES = ['F', 'D', 'C', 'B', 'A', 'A+'];
+let fixJustApplied = false;
+const startFromForm = () => setBaseline(score(readForm()).total); // the score a listing starts with, for the before/after card
 
 function setArc(id, v) { $(id).style.strokeDashoffset = C * (1 - Math.max(0, Math.min(100, v)) / 100); }
 function animateNumber(to) {
@@ -666,8 +670,9 @@ function render() {
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
   prevTotal = res.total;
-  if (baseline == null) setBaseline(res.total);
-  if (prevGrade && GRADES.indexOf(g) > GRADES.indexOf(prevGrade)) levelUp(g);
+  // B2: celebrate a better grade only after a fix button, or for a listing that came in whole (it has a starting point)
+  if (prevGrade && GRADES.indexOf(g) > GRADES.indexOf(prevGrade) && (fixJustApplied || baseline != null)) levelUp(g);
+  fixJustApplied = false;
   prevGrade = g;
   $('grade').textContent = g; $('grade').style.background = `color-mix(in srgb, ${toneColor(res.total / 100)} 16%, transparent)`; $('grade').style.color = toneColor(res.total / 100);
   $('verdict').textContent = v; $('verdictSub').textContent = sub;
@@ -751,8 +756,8 @@ $('fixes').addEventListener('focusout', () => last && setArc('ghost', last.total
 $('fixes').addEventListener('click', e => {
   const b = e.target.closest('.act'); if (!b || !last) return;
   const x = last.fixes[+b.dataset.i]; if (!x?.act) return;
-  if (x.act.check) { $(x.act.check).checked = true; schedule(); track('fix-applied'); }
-  else if (x.act.radio) { document.querySelector(`input[name=cancel][value="${x.act.radio}"]`).checked = true; schedule(); track('fix-applied'); }
+  if (x.act.check) { $(x.act.check).checked = true; fixJustApplied = true; schedule(); track('fix-applied'); }
+  else if (x.act.radio) { document.querySelector(`input[name=cancel][value="${x.act.radio}"]`).checked = true; fixJustApplied = true; schedule(); track('fix-applied'); }
   else if (x.act.focus) { const el = $(x.act.focus); el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' }); setTimeout(() => el.focus({ preventScroll: true }), reduced ? 0 : 350); }
 });
 
@@ -824,7 +829,7 @@ function applyImport(r, via) {
   AMENITIES.forEach(a => { if (a.re.test(am)) { out['am_' + a.id] = true; keyAm++; } });
   if (r.badge) out.badge = true;
   if (r.fast) out.fast = true;
-  apply(out); schedule(); track('import-' + via);
+  apply(out); startFromForm(); schedule(); track('import-' + via);
   const words = (r.desc || '').split(/\s+/).filter(Boolean).length;
   const bits = [r.title && `“${esc(r.title)}”`, words && `${words}-word description`, r.rating && `★ ${r.rating}`, r.reviews != null && `${r.reviews} reviews`, r.photos && `${r.photos} photos`, `${keyAm} of ${AMENITIES.length} key amenities`].filter(Boolean);
   const el = $('found'); el.className = 'found'; el.style.display = 'block';
@@ -869,7 +874,7 @@ function runMagic() {
   el.className = 'found';
   const { out, found } = parseListing(text);
   undoState = snapshot();            // what the form held before this paste
-  if (found.length) { resetForm(); setBaseline(null); apply(out); }   // a fresh paste replaces old values instead of mixing with them
+  if (found.length) { resetForm(); apply(out); startFromForm(); }   // a fresh paste replaces old values instead of mixing with them
   schedule(); track('magic-paste');
   el.style.display = 'block';
   el.innerHTML = (found.length
@@ -923,9 +928,9 @@ $('paste').addEventListener('paste', () => setTimeout(runMagic, 30));
 /* ---------- Hero links ---------- */
 $('manual').onclick = () => { $('sec-title').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }); setTimeout(() => $('title').focus({ preventScroll: true }), reduced ? 0 : 400); };
 $('example').onclick = () => {
-  resetForm(); setBaseline(null);
+  resetForm();
   apply({ title: 'Cozy apartment in the city', desc: 'Nice and cozy apartment, fully equipped. Perfect for couples and friends. Close to everything. Wifi available. Contact us for more info!', photos: 12, rating: '4.72', reviews: '18', cancel: 'strict', am_wifi: true, am_kitchen: true, am_tv: true, am_coffee: true, fast: true });
-  schedule(); $('panel').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  startFromForm(); schedule(); $('panel').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 };
 function resetForm() { $('editor').reset(); $('photos').value = 0; prevTotal = null; prevGrade = null; }
 $('reset').onclick = clearAll;
