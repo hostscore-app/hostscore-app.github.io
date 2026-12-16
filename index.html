@@ -87,6 +87,14 @@
   .challenge { display: none; margin: 16px 0 0; padding: 12px 16px; border-radius: var(--r-sm);
     background: var(--brand-soft); color: var(--ink); font-weight: 600; }
   .challenge b { color: var(--brand); }
+  .chal { border: 1.5px solid color-mix(in srgb, var(--brand) 35%, transparent); }
+  .chal.won { border-color: color-mix(in srgb, var(--good) 55%, transparent); background: color-mix(in srgb, var(--good) 7%, var(--card)); }
+  .chal h3 { margin: 0 0 4px; font-size: 17px; }
+  .chal p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+  .chal .vs { display: flex; gap: 10px; align-items: center; margin: 10px 0 12px; font-weight: 800; }
+  .chal .vs span { flex: 1; text-align: center; padding: 8px; border-radius: 10px; background: var(--soft); }
+  .chal .vs span small { display: block; font-weight: 600; font-size: 11px; color: var(--muted); }
+  .chal.pass { animation: lvl .9s ease; }
 
   /* Hero */
   .hero { padding: 48px 0 28px; display: grid; gap: 20px; }
@@ -385,6 +393,8 @@
         <p class="est">Our estimate from common ranking factors, not Airbnb's own algorithm.</p>
         <div class="sr" aria-live="polite" id="live"></div>
       </div>
+
+      <div class="card chal" id="chalRes" hidden aria-live="polite"></div>
 
       <div class="card" id="fixCard">
         <div class="fx-h"><h3>Biggest wins</h3><span id="gain" class="num"></span></div>
@@ -731,13 +741,33 @@ function render() {
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => { $('live').textContent = `Score ${res.total} out of 100, grade ${g}.`; }, 900);
   if (userActed) trackOnce('3-score-first');
+  renderChallenge(res);
 }
 function levelUp(g) {
   const ring = document.querySelector('.ring'); ring.classList.remove('lvl'); void ring.offsetWidth; ring.classList.add('lvl');
   const el = $('delta'); el.textContent = `Grade ${g}!`; el.style.color = 'var(--good)'; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   track('4-grade-up');
 }
+let chalPrev = null;
+function renderChallenge(res) {
+  const box = $('chalRes');
+  if (!(challenge >= 0 && challenge <= 100) || !userActed) { box.hidden = true; return; }
+  const me = res.total, d = me - challenge, won = d > 0;
+  const passedNow = chalPrev !== null && chalPrev <= challenge && won;
+  chalPrev = me;
+  if (won) trackOnce('1-challenge-won'); else trackOnce('1-challenge-lost');
+  const next = res.fixes.find(x => !x.later);
+  box.hidden = false; box.className = 'card chal' + (won ? ' won' : '');
+  box.innerHTML = `
+    <h3>${won ? (passedNow ? '🏆 You just passed them!' : '🏆 You beat their score') : d === 0 ? 'It’s a tie' : `${-d} point${d === -1 ? '' : 's'} to beat them`}</h3>
+    <div class="vs num"><span><small>You</small>${me}</span>vs<span><small>Their listing</small>${challenge}</span></div>
+    <p>${won ? `Ahead by ${d} point${d === 1 ? '' : 's'}. Send it back and see if they can catch up.`
+      : next ? `Fastest way up: <b>${esc(next.title)}</b> (+${fmt(next.impact)}).` : 'Keep going with the fixes below.'}</p>
+    <button class="btn ${won ? '' : 'ghost'} block" type="button" id="chalBack">${won ? 'Challenge them back' : 'Challenge them anyway'}</button>`;
+  if (passedNow) { box.classList.remove('pass'); void box.offsetWidth; box.classList.add('pass'); }
+}
 function renderEmpty() {
+  $('chalRes').hidden = true; chalPrev = null;
   last = null; prevTotal = null; prevGrade = null;
   setArc('arc', 0); setArc('ghost', 0);
   $('score').textContent = '–'; $('grade').textContent = '?'; $('grade').style.background = ''; $('grade').style.color = '';
@@ -1000,7 +1030,9 @@ $('waitForm').addEventListener('submit', async e => {
 
 /* ---------- Share card ---------- */
 const shareUrl = () => `https://${SITE}/?s=${last?.total ?? ''}&ref=share`;
-const shareText = () => baseline != null && last.total > baseline
+const shareText = () => challenge >= 0 && challenge <= 100 && userActed && last.total > challenge
+  ? `I just beat your ${challenge} with ${last.total}/100 on HostScore. Your move.`
+  : baseline != null && last.total > baseline
   ? `I took my Airbnb listing from ${baseline} to ${last.total}/100 with HostScore. What does yours score?`
   : `My Airbnb listing scored ${last.total}/100 on HostScore. Can you beat it?`;
 function drawCard(s) {
@@ -1065,6 +1097,7 @@ $('copyLink').onclick = async () => {
   setTimeout(() => { $('copyLink').textContent = 'Copy link'; }, 2500);
 };
 $('closeShare').onclick = () => $('shareDlg').close();
+$('chalRes').addEventListener('click', e => { if (e.target.closest('#chalBack')) { track('5-challenge-back'); $('share').onclick(); } });
 
 /* ---------- Boot ---------- */
 loadDraft();
