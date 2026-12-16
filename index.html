@@ -829,8 +829,8 @@ function runMagic() {
   // Any Airbnb link that carries the listing number: guest page (/rooms/123), host area (/hosting/listings/editor/123), etc.
   const ab = text.length < 600 && text.match(/airbnb\.[a-z.]+\/(?:[a-z-]+\/)*?(?:rooms|plus|listings|listing|editor|manage-your-space|calendar|multicalendar)\/(\d{6,25})(?=[\/?#\s]|$)/i);
   if (ab) { importFromLink(ab[1]); return; }
-  // Short share links from the Airbnb app (airbnb.com/l/…, abnb.me/…): the server opens them to find the listing.
-  const short = text.length < 300 && text.match(/(?:https?:\/\/)?(?:[a-z]+\.)?(?:airbnb\.[a-z.]+\/(?:l|slink)\/[\w-]+|abnb\.me\/[\w-]+)/i);
+  // Short share links from the Airbnb app (airbnb.com/l/…, abnb.me/…) and custom links (airbnb.com/h/name): the server opens them to find the listing.
+  const short = text.length < 300 && text.match(/(?:https?:\/\/)?(?:[a-z]+\.)?(?:airbnb\.[a-z.]+\/(?:l|h|slink)\/[\w.-]+|abnb\.me\/[\w-]+)/i);
   if (short) { importFromLink(null, short[0].startsWith('http') ? short[0] : 'https://' + short[0]); return; }
   // A link we can't read (Booking.com, short links…): explain the alternatives.
   if (/^(https?:\/\/|www\.)\S+$/i.test(text) || (text.length < 300 && /^(https?:\/\/|www\.)/i.test(text) && !/\n/.test(text))) {
