@@ -228,6 +228,7 @@
   .verdict h3 { margin: 8px 0 2px; font-size: 19px; letter-spacing: -0.015em; }
   .verdict p { margin: 0; color: var(--muted); font-size: 14px; }
   .est { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+  .est.lang { color: var(--mid); }
   .bars { display: grid; gap: 9px; margin-top: 18px; }
   .brow { display: grid; grid-template-columns: 88px 1fr 46px; gap: 10px; align-items: center; font-size: 13px; }
   .brow .t { height: 6px; border-radius: 99px; background: var(--soft); overflow: hidden; }
@@ -410,6 +411,7 @@
         </div>
         <div class="bars" id="bars"></div>
         <p class="est">Our estimate from common ranking factors, not Airbnb's own algorithm.</p>
+        <p class="est lang" id="langNote" hidden>Our text checks read English, Greek, Hebrew, German, French, Italian and Spanish. Your title and description may score lower than they deserve.</p>
         <div class="sr" aria-live="polite" id="live"></div>
       </div>
 
@@ -571,6 +573,43 @@ let listingVia = 'manual';
 const ref = new URLSearchParams(location.search).get('ref') || '';
 const fmt = n => +(+n).toFixed(1);
 
+/* ---------- Other languages: el, he, de, fr, it, es ----------
+   Words are matched from the start of a word, so stems like "κεντρ" also catch "κεντρικό".
+   Short words that hide inside other words end with (?!\p{L}). */
+const L = words => `(?<!\\p{L})(?:${words})\\p{L}*`;
+const he = words => `[והבלמשכ]{0,2}(?:${words})`;
+const multi = (re, words, flags) => words ? new RegExp(`${re.source}|${L(words)}`, flags) : re;
+const TITLE_INTL = [
+  'θέα|θαλασσ|μπαλκόν|βεράντ|ταράτσ|πισίν|κεντρ|παραλ|κήπ|τζακούζι|ανακαινισ|μετρό|λεπτά|ρετιρέ|τζάκι|σάουνα|παλιά πόλη',
+  he('נוף|ים(?!\\p{L})|מרפסת|בריכה|מרכז|חוף|גינה|ג׳קוזי|ג\'קוזי|משופצ|מטרו|דקות|פנטהאוז|גג|קמין|סאונה|העיר העתיקה'),
+  'meerblick|blick|balkon|terrasse|pool|zentral|zentrum|strand|garten|whirlpool|renoviert|minuten|altstadt|dachterrasse|kamin|sauna',
+  'vue|bord de mer|balcon|terrasse|piscine|centr|plage|jardin|jacuzzi|rénové|minutes|vieille ville|cheminée|métro',
+  'vista|vista mare|balcon|terrazz|piscina|centr|spiaggia|giardino|idromassaggio|ristrutturat|minuti|centro storico|attico|camino',
+  'vistas?|frente al mar|balcón|terraza|piscina|céntric|centro|playa|jardín|reformad|minutos|casco antiguo|ático|chimenea',
+].join('|');
+const DESC_INTL = {
+  loc: 'λεπτ|περπάτ|μετρό|λεωφορεί|αεροδρόμι|σταθμ|κέντρ|παραλ|εστιατόρι|καφέ|' + he('דקות|הליכה|רכבת|אוטובוס|שדה התעופה|תחנ|מרכז|חוף|מסעד|בית קפה') + '|minuten|zu fuß|u-bahn|bus(?!\\p{L})|flughafen|bahnhof|zentrum|strand|restaurant|café|minutes|à pied|métro|aéroport|gare(?!\\p{L})|centre|plage|minuti|a piedi|autobus|aeroporto|stazione|centro|spiaggia|ristorant|minutos|a pie(?!\\p{L})|autobús|aeropuerto|estación|playa',
+  beds: 'κρεβ|καναπέ|υπνοδωμάτι|διπλ|μονό|' + he('מיטה|מיטות|ספה|חדר שינה|חדרי שינה|זוגית') + '|bett|schlafsofa|schlafzimmer|lits?(?!\\p{L})|canapé|chambre|letto|letti|divano|camera da letto|camas?(?!\\p{L})|sofá|dormitorio|habitaci',
+  checkin: 'άφιξ|κλειδ|αυτόνομ|' + he('צ׳ק אין|צ\'ק אין|הגעה|מפתח|קוד כניסה') + '|anreise|schlüssel|arrivée|clés?(?!\\p{L})|clef|boîte à clés|arrivo|chiavi|chiave|llegada|llaves?(?!\\p{L})',
+  wifi: 'ίντερνετ|διαδίκτυ|wlan|' + he('אינטרנט|אלחוטי'),
+};
+const AM_INTL = {
+  wifi: 'ίντερνετ|אינטרנט|wlan',
+  ac: 'κλιματισ|air-condition|מזגן|מיזוג|klimaanlage|klimatisiert|climatisation|climatisé|aria condizionata|climatizzat|aire acondicionado|climatizad',
+  kitchen: 'κουζίν|מטבח|küche|cuisine|cucina|cocina',
+  washer: 'πλυντήρι|מכונת כביסה|waschmaschine|lave-linge|lavatrice|lavadora',
+  workspace: 'γραφεί|χώρος εργασίας|פינת עבודה|שולחן עבודה|arbeitsplatz|schreibtisch|bureau|espace de travail|scrivania|escritorio|zona de trabajo',
+  selfcheckin: 'αυτόνομ|κουτί κλειδιών|כניסה עצמית|תיבת מפתחות|schlüsselbox|selbst-check-in|boîte à clés|arrivée autonome|cassetta delle chiavi|caja de llaves|llegada autónoma',
+  parking: 'πάρκινγκ|στάθμευσ|חניה|חנייה|parkplatz|stellplatz|parcheggio|aparcamiento|estacionamiento',
+  coffee: 'καφετιέρ|μηχανή καφέ|מכונת קפה|kaffeemaschine|cafetière|machine à café|macchina del caffè|cafetera',
+  tv: 'τηλεόρασ|טלוויזיה|fernseher|télé|televisione|televisor|televisión',
+};
+const TITLE_FEATURES_ALL = multi(TITLE_FEATURES, TITLE_INTL, 'giu');
+DESC_CHECKS.forEach(c => { c.re = multi(c.re, DESC_INTL[c.key], 'iu'); });
+AMENITIES.forEach(a => { a.re = multi(a.re, AM_INTL[a.id], 'iu'); });
+// Scripts our checks don't read (Cyrillic, Arabic, Chinese, Japanese, Korean, Thai…): tell the host honestly.
+const unreadScript = t => { const other = (t.match(/[\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Devanagari}]/gu) || []).length; const letters = (t.match(/\p{L}/gu) || []).length; return letters > 20 && other / letters > 0.3; };
+
 $('amenities').innerHTML = AMENITIES.map(a =>
   `<label class="tg"><input type="checkbox" id="am_${a.id}"><span>${a.label} <small>+${a.w}</small></span></label>`).join('');
 
@@ -602,7 +641,7 @@ function scoreTitle(t) {
   if (len >= 30 && len <= 50) pts += 6;
   else if (len > 50) { pts += 3; fixes.push({ title: 'Shorten your title to 50 characters', why: `It is ${len} characters. Airbnb cuts it off in search, so guests never see the end.`, impact: 3, act: go('title') }); }
   else { pts += len >= 20 ? 3 : 1; fixes.push({ title: 'Use more of your title', why: `It is only ${len} characters. Aim for 30–50 to fit your best features.`, impact: len >= 20 ? 3 : 5, act: go('title') }); }
-  if (t.match(TITLE_FEATURES)) pts += 5;
+  if (t.match(TITLE_FEATURES_ALL)) pts += 5;
   else fixes.push({ title: 'Lead your title with your best feature', why: 'Titles naming a concrete feature (sea view, balcony, 5 min to the center) get more clicks than "Cozy apartment".', impact: 5, act: go('title') });
   const letters = t.replace(/[^a-z]/gi, '');
   if (letters.length && letters.replace(/[^A-Z]/g, '').length / letters.length > 0.5) fixes.push({ title: 'Stop shouting in your title', why: 'ALL CAPS looks spammy and lowers trust.', impact: 2, act: go('title') });
@@ -776,11 +815,12 @@ $('tsug')?.addEventListener('click', e => {
 
 function renderHelpers(f) {
   renderSuggestions(f);
+  $('langNote').hidden = !unreadScript(`${f.title} ${f.desc}`);
   const len = f.title.length;
   $('tlen').textContent = `${len} character${len === 1 ? '' : 's'}${len > 50 ? ` · ${len - 50} cut off in search` : ''}`;
   $('tmeter').style.width = Math.min(100, len / 60 * 100) + '%';
   $('tmeter').style.background = len > 50 ? 'var(--bad)' : len >= 30 ? 'var(--good)' : 'var(--brand)';
-  const feats = [...new Set((f.title.match(TITLE_FEATURES) || []).map(s => s.toLowerCase()))];
+  const feats = [...new Set((f.title.match(TITLE_FEATURES_ALL) || []).map(s => s.toLowerCase()))];
   $('tchips').innerHTML = feats.length
     ? feats.map(x => `<span class="chip on">${esc(x)}</span>`).join('')
     : `<span class="chip off">No standout feature yet: try sea view, balcony, 5 min to…</span>`;
