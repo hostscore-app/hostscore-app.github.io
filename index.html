@@ -267,6 +267,15 @@
   /* Dialogs */
   dialog { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--ink); padding: 24px; max-width: 440px; width: calc(100% - 32px); box-shadow: 0 30px 80px rgba(0,0,0,.3); }
   dialog::backdrop { background: rgba(10,10,15,.5); backdrop-filter: blur(3px); }
+  #payDlg .price { font-size: 15px; margin: 4px 0 10px; } #payDlg .price b { font-size: 26px; letter-spacing: -0.02em; margin-right: 4px; color: var(--ink); }
+  #payDlg .incl { margin: 0 0 12px; padding-left: 20px; font-size: 14px; display: grid; gap: 6px; }
+  #payDlg .note { font-size: 13px; color: var(--muted); margin: 0 0 10px; display: block; }
+  .wtp { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .wtp legend { font-weight: 700; font-size: 15px; margin-bottom: 8px; padding: 0; }
+  .wtp label { flex: 1 1 auto; display: flex; gap: 8px; align-items: center; justify-content: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; font-size: 14px; font-weight: 600; }
+  .wtp label:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+  .wtp input { accent-color: var(--brand); }
+  #wtpWhy { min-height: 70px; margin-bottom: 4px; }
   dialog h3 { margin: 0 0 6px; font-size: 21px; letter-spacing: -0.015em; }
   dialog p { color: var(--muted); margin: 0 0 16px; font-size: 15px; }
   .dlg-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
@@ -472,20 +481,37 @@
   <button class="link" id="closeShare" type="button" style="margin-top:14px">Close</button>
 </dialog>
 
-<dialog id="payDlg">
+<dialog id="payDlg" aria-labelledby="payTitle">
   <div id="payAsk">
-    <h3>Full reports are almost here</h3>
-    <p>One-time €9, no subscription. That is less than the cleaning fee of a single booking, for every fix in your listing plus a rewritten title and description.</p>
-    <p>Leave your email and we'll send you your full report the day it launches, at 50% off. We only use it for that. <button class="link" type="button" data-privacy style="font-size:inherit">Privacy</button></p>
+    <h3 id="payTitle">Full reports are almost here</h3>
+    <p class="price"><b>€9</b> one-time · no subscription</p>
+    <ul class="incl">
+      <li><b id="payFixes">Every fix</b> for your listing, with step-by-step instructions</li>
+      <li>A rewritten <b>title and description</b> for your listing</li>
+    </ul>
+    <p class="note">Payment isn't open yet. Tell us honestly, it decides whether we build it:</p>
     <form id="waitForm">
-      <input class="input" type="email" id="email" required placeholder="you@example.com" autocomplete="email" aria-label="Email">
+      <fieldset class="wtp">
+        <legend>Would you pay €9 for this today?</legend>
+        <label><input type="radio" name="wtp" value="yes"> Yes</label>
+        <label><input type="radio" name="wtp" value="maybe"> Maybe later</label>
+        <label><input type="radio" name="wtp" value="no"> No</label>
+      </fieldset>
+      <div id="wtpYes" hidden>
+        <p class="note">Leave your email and we'll send your full report the day it launches, at 50% off. We only use it for that. <button class="link" type="button" data-privacy style="font-size:inherit">Privacy</button></p>
+        <input class="input" type="email" id="email" placeholder="you@example.com" autocomplete="email" aria-label="Email">
+      </div>
+      <div id="wtpNo" hidden>
+        <label class="note" for="wtpWhy">What would make it worth paying for? (optional)</label>
+        <textarea class="input" id="wtpWhy" rows="3" maxlength="500"></textarea>
+      </div>
       <p class="err" id="waitErr">Something went wrong. Please try again.</p>
-      <div class="dlg-actions"><button class="btn" type="submit" id="waitBtn">Notify me</button><button class="btn ghost" type="button" id="closePay">Not now</button></div>
+      <div class="dlg-actions"><button class="btn" type="submit" id="waitBtn" disabled>Send</button><button class="btn ghost" type="button" id="closePay">Not now</button></div>
     </form>
   </div>
   <div id="payDone" hidden>
-    <h3>You're on the list ✓</h3>
-    <p>We'll email you when full reports launch. Meanwhile, the free fixes are the ones with the biggest impact.</p>
+    <h3 id="payDoneTitle">Thank you ✓</h3>
+    <p id="payDoneText">We'll email you when full reports launch. Meanwhile, the free fixes are the ones with the biggest impact.</p>
     <button class="btn block" type="button" id="closeDone">Got it</button>
   </div>
 </dialog>
@@ -1011,21 +1037,44 @@ if (challenge >= 0 && challenge <= 100) {
 
 /* ---------- Paywall / waitlist ---------- */
 let paySource = 'unlock';
-$('unlock').onclick = () => { paySource = 'unlock'; $('payAsk').hidden = false; $('payDone').hidden = true; $('payDlg').showModal(); track('6-waitlist-open'); };
+const wtpVal = () => document.querySelector('input[name=wtp]:checked')?.value || '';
+$('unlock').onclick = () => {
+  paySource = 'unlock';
+  $('payAsk').hidden = false; $('payDone').hidden = true; $('waitErr').style.display = 'none';
+  document.querySelectorAll('input[name=wtp]').forEach(r => { r.checked = false; });   // nothing pre-selected
+  $('wtpYes').hidden = $('wtpNo').hidden = true; $('waitBtn').disabled = true; $('waitBtn').textContent = 'Send';
+  const extra = last ? Math.max(0, last.fixes.length - 3) : 0;
+  $('payFixes').textContent = extra ? `All ${last.fixes.length} fixes (${extra} more than the free ones)` : 'Every fix';
+  $('payDlg').showModal(); track('6-waitlist-open');
+};
+document.querySelectorAll('input[name=wtp]').forEach(r => r.addEventListener('change', () => {
+  const v = wtpVal(); track('6-wtp-' + v);
+  $('wtpYes').hidden = v === 'no'; $('wtpNo').hidden = v !== 'no';
+  $('email').required = v !== 'no';
+  $('waitBtn').disabled = false; $('waitBtn').textContent = v === 'no' ? 'Send feedback' : 'Notify me';
+  if (v !== 'no') setTimeout(() => $('email').focus(), 0);
+}));
 $('closePay').onclick = () => $('payDlg').close();
 $('closeDone').onclick = () => $('payDlg').close();
 $('waitForm').addEventListener('submit', async e => {
   e.preventDefault();
+  const v = wtpVal(); if (!v) return;
+  const label = $('waitBtn').textContent;
   $('waitErr').style.display = 'none'; $('waitBtn').disabled = true; $('waitBtn').textContent = 'Sending…';
   try {
     const r = await fetch(FORM_URL, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ email: $('email').value.trim(), score: last?.total, start_score: baseline, fixes: last?.fixes.length, button: paySource, listing_via: listingVia, ref, challenge: isNaN(challenge) ? '' : challenge, _subject: 'HostScore waitlist signup' }),
+      body: JSON.stringify({ would_pay_9_today: v, email: v === 'no' ? '' : $('email').value.trim(), why_not: v === 'no' ? $('wtpWhy').value.trim() : '',
+        score: last?.total, start_score: baseline, fixes: last?.fixes.length, button: paySource, listing_via: listingVia, ref, challenge: isNaN(challenge) ? '' : challenge,
+        _subject: v === 'no' ? 'HostScore feedback (would not pay)' : `HostScore waitlist signup (${v})` }),
     });
     if (!r.ok) throw new Error(r.status);
-    $('payAsk').hidden = true; $('payDone').hidden = false; track('6-waitlist-signup');
+    $('payAsk').hidden = true; $('payDone').hidden = false;
+    $('payDoneTitle').textContent = v === 'no' ? 'Thanks, that really helps ✓' : "You're on the list ✓";
+    $('payDoneText').textContent = v === 'no' ? 'Honest answers decide what we build next. The free fixes stay free.' : "We'll email you when full reports launch. Meanwhile, the free fixes are the ones with the biggest impact.";
+    track(v === 'no' ? '6-feedback-sent' : '6-waitlist-signup');
   } catch { $('waitErr').style.display = 'block'; track('6-waitlist-error'); }
-  finally { $('waitBtn').disabled = false; $('waitBtn').textContent = 'Notify me'; }
+  finally { $('waitBtn').disabled = false; $('waitBtn').textContent = label; }
 });
 
 /* ---------- Share card ---------- */
