@@ -807,11 +807,12 @@ function applyImport(r, via) {
   $('panel').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 }
 
-async function importFromLink(id) {
+async function importFromLink(id, shortUrl) {
   busy('Reading your listing on Airbnb…');
   try {
     if (!IMPORT_API) throw new Error('no server');
-    const res = await fetch(`${IMPORT_API}?id=${id}`, { signal: AbortSignal.timeout(20000) });
+    const q = id ? `id=${id}` : `u=${encodeURIComponent(shortUrl)}`;
+    const res = await fetch(`${IMPORT_API}?${q}`, { signal: AbortSignal.timeout(20000) });
     const r = await res.json();
     if (!res.ok || !r.title) throw new Error(r.error || res.status);
     $('paste').value = '';
@@ -825,8 +826,12 @@ async function importFromLink(id) {
 function runMagic() {
   const text = $('paste').value.trim(); if (!text) { $('paste').focus(); return; }
   const el = $('found');
-  const ab = text.length < 600 && text.match(/airbnb\.[a-z.]+\/rooms\/(?:plus\/)?(\d{4,25})/i);
+  // Any Airbnb link that carries the listing number: guest page (/rooms/123), host area (/hosting/listings/editor/123), etc.
+  const ab = text.length < 600 && text.match(/airbnb\.[a-z.]+\/(?:[a-z-]+\/)*?(?:rooms|plus|listings|listing|editor|manage-your-space|calendar|multicalendar)\/(\d{6,25})(?=[\/?#\s]|$)/i);
   if (ab) { importFromLink(ab[1]); return; }
+  // Short share links from the Airbnb app (airbnb.com/l/…, abnb.me/…): the server opens them to find the listing.
+  const short = text.length < 300 && text.match(/(?:https?:\/\/)?(?:[a-z]+\.)?(?:airbnb\.[a-z.]+\/(?:l|slink)\/[\w-]+|abnb\.me\/[\w-]+)/i);
+  if (short) { importFromLink(null, short[0].startsWith('http') ? short[0] : 'https://' + short[0]); return; }
   // A link we can't read (Booking.com, short links…): explain the alternatives.
   if (/^(https?:\/\/|www\.)\S+$/i.test(text) || (text.length < 300 && /^(https?:\/\/|www\.)/i.test(text) && !/\n/.test(text))) {
     warn(/booking\./i.test(text)
